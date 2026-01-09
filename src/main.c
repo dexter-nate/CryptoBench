@@ -19,8 +19,8 @@
 
 #include <oqs/oqs.h>
 
-#define BENCHMARK_ITERATIONS 100     // campioni statistici
-#define BENCHMARK_BATCH_SIZE 16      // operazioni per misura
+#define BENCHMARK_ITERATIONS 100
+#define BENCHMARK_BATCH_SIZE 1
 
 uint64_t result_full_cycle[BENCHMARK_ITERATIONS];
 uint64_t results_keygen[BENCHMARK_ITERATIONS];
@@ -30,11 +30,14 @@ uint64_t results_decaps[BENCHMARK_ITERATIONS];
 #define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)    \
     do {                                                                 \
         timing_t _start, _end;                                           \
+        unsigned int _key;                                               \
+        _key = irq_lock();  /* DISABILITA INTERRUPT */                   \
         _start = timing_counter_get();                                   \
         for (int _i = 0; _i < (batch_size); _i++) {                      \
             code_block;                                                  \
         }                                                                \
         _end = timing_counter_get();                                     \
+        irq_unlock(_key);   /* RIABILITA INTERRUPT */                    \
         array[index] = timing_cycles_get(&_start, &_end) / (batch_size); \
     } while (0)
 
@@ -51,12 +54,32 @@ void zephyr_randombytes(uint8_t *random_array, size_t bytes_to_read)
 
 
 /* Displays hexadecimal strings */
-static void OQS_print_hex_string(const char *label, const uint8_t *str, size_t len) {
+static void OQS_print_hex_string(const char *label, const uint8_t *str, size_t len) 
+{
 	printf("%-20s (%4zu bytes):  ", label, len);
 	for (size_t i = 0; i < (len); i++) {
 		printf("%02X", str[i]);
 	}
 	printf("\n");
+}
+
+
+void print_full_memory_report(void)
+{
+    size_t unused;
+    struct k_thread *target_thread = k_current_get();
+
+    printf("\n--- MEMORY RESULTS ---n");
+
+    if (k_thread_stack_space_get(target_thread, &unused) == 0) {
+        size_t stack_total = target_thread->stack_info.size;
+        printf("STACK (main thread):\n");
+        printf("	Total: %zu B, Peak: %zu B\n",
+               stack_total,
+               stack_total - unused);
+    }
+
+	printf("--- END RESULTS ---\n");
 }
 
 static OQS_STATUS kem_test_correctness(const char *method_name)
@@ -242,6 +265,8 @@ static OQS_STATUS kem_test_correctness(const char *method_name)
 			results_decaps[i],    timing_cycles_to_ns(results_decaps[i]));
 	}
 	printf("--- END RESULTS ---\n");
+
+	print_full_memory_report();
 
 	ret = OQS_SUCCESS;
 	goto cleanup;
