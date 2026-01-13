@@ -19,9 +19,12 @@
 
 #include <oqs/oqs.h>
 
+
 /* --- CONFIGURATION --- */
+
 #define BENCHMARK_ITERATIONS 100
 #define BENCHMARK_BATCH_SIZE 1
+
 
 /* --- DATA STRUCTURES --- */
 
@@ -116,10 +119,10 @@ static int verify_guard(const uint8_t *ptr, size_t size, const magic_t *magic_re
     return rv;
 }
 
+
 /* --- KEM WRAPPER FUNCTIONS --- */
 
 /* OQS Call Wrapper and Return Value Check (iff CONFIG_ASSERT=y) */
-
 static inline void exec_keygen(kem_context_t *ctx)
 {
     OQS_STATUS rc = OQS_KEM_keypair(ctx->kem, ctx->public_key, ctx->secret_key);
@@ -137,6 +140,7 @@ static inline void exec_decaps(kem_context_t *ctx)
     OQS_STATUS rc = OQS_KEM_decaps(ctx->kem, ctx->shared_secret_d, ctx->ciphertext, ctx->secret_key);
     __ASSERT(rc == OQS_SUCCESS, "OQS_KEM_decaps failed");
 }
+
 
 /* --- REPORTING FUNCTIONS --- */
 
@@ -170,6 +174,7 @@ static void print_benchmark_results(const char *method_name, const benchmark_res
     }
     printf("--- END RESULTS ---\n");
 }
+
 
 /* --- MAIN TEST LOGIC --- */
 
