@@ -77,21 +77,19 @@ void zephyr_randombytes(uint8_t *random_array, size_t bytes_to_read)
     sys_rand_get(random_array, bytes_to_read);
 }
 
-/* Memory Allocation with "Magic" Guards BEFORE and AFTER the Buffer */
+/* Memory Allocation with "Magic" Guards (BEFORE and AFTER the Buffer) */
 static uint8_t* alloc_safe(size_t size, const magic_t *magic_ref)
 {
     uint8_t *base = malloc(size + 2 * sizeof(magic_t));
     if (!base) return NULL;
 
-    // Set guards
     memcpy(base, magic_ref->val, sizeof(magic_t));
     memcpy(base + sizeof(magic_t) + size, magic_ref->val, sizeof(magic_t));
 
-    // Return pointer to actual data
     return base + sizeof(magic_t);
 }
 
-/* Frees memory allocated by alloc_safe */
+/* Memory Deallocation */
 static void free_safe(uint8_t *ptr)
 {
     if (ptr) {
@@ -99,7 +97,7 @@ static void free_safe(uint8_t *ptr)
     }
 }
 
-/* Securely frees memory allocated by alloc_safe */
+/* Secure Memory Deallocation */
 static void free_safe_secure(uint8_t *ptr, size_t size)
 {
     if (ptr) {
@@ -107,7 +105,7 @@ static void free_safe_secure(uint8_t *ptr, size_t size)
     }
 }
 
-/* Verifies that the magic guards haven't been touched */
+/* Memory Guard Verification (BEFORE and AFTER the Buffer) */
 static int verify_guard(const uint8_t *ptr, size_t size, const magic_t *magic_ref)
 {
     int rv = 0;
@@ -118,9 +116,9 @@ static int verify_guard(const uint8_t *ptr, size_t size, const magic_t *magic_re
     return rv;
 }
 
-/* --- KEM WRAPPER FUNCTIONS (LOGIC ENCAPSULATION) --- */
+/* --- KEM WRAPPER FUNCTIONS --- */
 
-/* OQS Call Wrapper and Return Value Check */
+/* OQS Call Wrapper and Return Value Check (iff CONFIG_ASSERT=y) */
 
 static inline void exec_keygen(kem_context_t *ctx)
 {
@@ -181,7 +179,7 @@ static OQS_STATUS kem_test_correctness(const char *method_name)
     kem_context_t ctx = {0};
     magic_t magic;
     
-    // Initialize canary
+    // Initialize Canary
     OQS_randombytes(magic.val, sizeof(magic_t));
 
     /* 1. Initialization */
@@ -264,20 +262,20 @@ static OQS_STATUS kem_test_correctness(const char *method_name)
         printf("shared secrets are equal\n");
     }
 
-    // Negative Test (Invalid ciphertext)
+    // Negative Test (Invalid CipherText)
     uint8_t *original_ct_backup = malloc(ctx.kem->length_ciphertext);
     if(original_ct_backup) {
-        memcpy(original_ct_backup, ctx.ciphertext, ctx.kem->length_ciphertext); // Backup valid CT
-        OQS_randombytes(ctx.ciphertext, ctx.kem->length_ciphertext); // Corrupt CT
+        memcpy(original_ct_backup, ctx.ciphertext, ctx.kem->length_ciphertext); // Backup Valid CT
+        OQS_randombytes(ctx.ciphertext, ctx.kem->length_ciphertext); // Corrupt Valid CT
         
         OQS_STATUS rc = OQS_KEM_decaps(ctx.kem, ctx.shared_secret_d, ctx.ciphertext, ctx.secret_key);
-        // If decaps succeeds AND secrets still match, that's bad.
+        // If Decaps succeeds AND Secrets still match, that's BAD.
         if (rc == OQS_SUCCESS && memcmp(ctx.shared_secret_e, ctx.shared_secret_d, ctx.kem->length_shared_secret) == 0) {
             fprintf(stderr, "ERROR: OQS_KEM_decaps succeeded on wrong input\n");
             free(original_ct_backup);
             goto err;
         }
-        // Restore valid ciphertext for memory checks
+        // Restore Valid CipherText for Memory Checks
         memcpy(ctx.ciphertext, original_ct_backup, ctx.kem->length_ciphertext);
         free(original_ct_backup);
     }
