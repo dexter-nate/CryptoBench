@@ -22,7 +22,7 @@
 
 /* --- CONFIGURATION --- */
 
-#define BENCHMARK_ITERATIONS 100
+#define BENCHMARK_ITERATIONS 1
 #define BENCHMARK_BATCH_SIZE 1
 #define MESSAGE_LEN 100
 
@@ -203,7 +203,7 @@ static OQS_STATUS sig_test_correctness(const char *method_name)
     OQS_randombytes(ctx.message, MESSAGE_LEN);
 
     /* 2. Warm-Up (not measured) */
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 1; i++) {
         exec_keygen(&ctx);
         exec_sign(&ctx);
         exec_verify(&ctx);
@@ -311,13 +311,13 @@ int main(void) {
     /* Make main thread cooperative */
     k_thread_priority_set(k_current_get(), K_PRIO_COOP(0));
 
-    printf("Testing ML-DSA using liboqs version %s\n", OQS_version());
+    printf("Testing SLH-DSA using liboqs version %s\n", OQS_version());
 
     OQS_init();
     OQS_randombytes_custom_algorithm(zephyr_randombytes);
     timing_init();
 
-    static const char *SIGS[] = {OQS_SIG_alg_ml_dsa_87};
+    static const char *SIGS[] = {OQS_SIG_alg_sphincs_sha2_128f_simple};
 
     for (size_t i = 0; i < sizeof(SIGS)/sizeof(SIGS[0]); i++) {
         const char *alg_name = SIGS[i];
