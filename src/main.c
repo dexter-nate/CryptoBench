@@ -317,7 +317,7 @@ int main(void) {
     OQS_randombytes_custom_algorithm(zephyr_randombytes);
     timing_init();
 
-    static const char *SIGS[] = {OQS_SIG_alg_ml_dsa_44};
+    static const char *SIGS[] = {OQS_SIG_alg_ml_dsa_87};
 
     for (size_t i = 0; i < sizeof(SIGS)/sizeof(SIGS[0]); i++) {
         const char *alg_name = SIGS[i];
