@@ -183,26 +183,26 @@ int main(void) {
 
     // Full Cycle
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.full_cycle, i, 1, {
+        MEASURE_BATCH_AND_STORE(global_results.full_cycle, i, BENCHMARK_BATCH_SIZE, {
             exec_keygen(&ctx); exec_encaps(&ctx); exec_decaps(&ctx);
         });
     }
 
     // KeyGen Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.keygen, i, 1, { exec_keygen(&ctx); });
+        MEASURE_BATCH_AND_STORE(global_results.keygen, i, BENCHMARK_BATCH_SIZE, { exec_keygen(&ctx); });
     }
 
     // Encaps Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
         exec_keygen(&ctx);
-        MEASURE_BATCH_AND_STORE(global_results.encaps, i, 1, { exec_encaps(&ctx); });
+        MEASURE_BATCH_AND_STORE(global_results.encaps, i, BENCHMARK_BATCH_SIZE, { exec_encaps(&ctx); });
     }
 
     // Decaps Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
         exec_keygen(&ctx); exec_encaps(&ctx);
-        MEASURE_BATCH_AND_STORE(global_results.decaps, i, 1, { exec_decaps(&ctx); });
+        MEASURE_BATCH_AND_STORE(global_results.decaps, i, BENCHMARK_BATCH_SIZE, { exec_decaps(&ctx); });
     }
 
     timing_stop();
