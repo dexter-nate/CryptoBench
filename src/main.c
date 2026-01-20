@@ -190,8 +190,8 @@ static void print_benchmark_results(const char *method_name, const benchmark_res
     uint32_t freq_mhz = timing_freq_get_mhz();
     printf("\n--- BENCHMARK RESULTS (%s) ---\n", method_name);
     printf("Timer_Freq_MHz: %u\n", freq_mhz);
-    printf("Iter;Cycles_Full;NS_Full;Cycles_KeyGen;NS_KeyGen;Cycles_Encaps;NS_Encaps;Cycles_Decaps;NS_Decaps\n");
-
+    printf("Iter;Cycles_Full;NS_Full;Cycles_KeyGen;NS_KeyGen;Cycles_Sign;NS_Sign;Cycles_Verify;NS_Verify\n");
+    
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
         printf("%d;%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 "\n",
             i,
