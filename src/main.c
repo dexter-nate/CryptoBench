@@ -18,12 +18,38 @@
 #define BENCHMARK_ITERATIONS 100
 #define BENCHMARK_BATCH_SIZE 1
 
-/* P-256: 65 bytes (PK), 64 bytes (S) */
-#define ECDSA_PUB_KEY_LEN     65
-#define ECDSA_SIG_LEN         64
-#define HASH_LEN              32
-#define MESSAGE_LEN           100
+#define SECURITY_LEVEL 1
 
+#if SECURITY_LEVEL == 1
+
+    #define ECC_BITS              256
+    #define PSA_HASH_ALG          PSA_ALG_SHA_256
+
+    #define ECDSA_PUB_KEY_LEN     65
+    #define ECDSA_SIG_LEN         64
+    #define HASH_LEN              32
+
+#elif SECURITY_LEVEL == 3
+
+    #define ECC_BITS              384
+    #define PSA_HASH_ALG          PSA_ALG_SHA_384
+
+    #define ECDSA_PUB_KEY_LEN     97
+    #define ECDSA_SIG_LEN         96
+    #define HASH_LEN              48
+
+#elif SECURITY_LEVEL == 5
+
+    #define ECC_BITS              521
+    #define PSA_HASH_ALG          PSA_ALG_SHA_512
+
+    #define ECDSA_PUB_KEY_LEN     133
+    #define ECDSA_SIG_LEN         132
+    #define HASH_LEN              64
+#endif
+
+
+#define MESSAGE_LEN 100
 #define APP_SUCCESS 0
 #define APP_ERROR  -1
 
@@ -78,9 +104,9 @@ static int create_ecdsa_keypair(psa_key_id_t *key_id)
 
     psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_SIGN_HASH | PSA_KEY_USAGE_VERIFY_HASH | PSA_KEY_USAGE_EXPORT);
     psa_set_key_lifetime(&attr, PSA_KEY_LIFETIME_VOLATILE);
-    psa_set_key_algorithm(&attr, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
+    psa_set_key_algorithm(&attr, PSA_ALG_ECDSA(PSA_HASH_ALG));
     psa_set_key_type(&attr, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
-    psa_set_key_bits(&attr, 256);
+    psa_set_key_bits(&attr, ECC_BITS);
 
     psa_status_t st = psa_generate_key(&attr, key_id);
     psa_reset_key_attributes(&attr);
@@ -94,9 +120,9 @@ static int import_pub_key(ecdsa_ctx_t *ctx)
 
     psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_VERIFY_HASH);
     psa_set_key_lifetime(&attr, PSA_KEY_LIFETIME_VOLATILE);
-    psa_set_key_algorithm(&attr, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
+    psa_set_key_algorithm(&attr, PSA_ALG_ECDSA(PSA_HASH_ALG));
     psa_set_key_type(&attr, PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1));
-    psa_set_key_bits(&attr, 256);
+    psa_set_key_bits(&attr, ECC_BITS);
 
     psa_status_t st = psa_import_key(&attr,
         ctx->public_key, ctx->pk_len, &ctx->pk);
@@ -125,15 +151,15 @@ static void exec_sign(ecdsa_ctx_t *ctx)
 {
     size_t olen;
 
-    psa_hash_compute(PSA_ALG_SHA_256,
-        ctx->message, MESSAGE_LEN,
-        ctx->hash, HASH_LEN, &olen);
+    psa_hash_compute(PSA_HASH_ALG,
+    ctx->message, MESSAGE_LEN,
+    ctx->hash, HASH_LEN, &olen);
 
-    psa_sign_hash(ctx->sk,
-        PSA_ALG_ECDSA(PSA_ALG_SHA_256),
-        ctx->hash, HASH_LEN,
-        ctx->signature, ECDSA_SIG_LEN,
-        &ctx->sig_len);
+psa_sign_hash(ctx->sk,
+    PSA_ALG_ECDSA(PSA_HASH_ALG),
+    ctx->hash, HASH_LEN,
+    ctx->signature, ECDSA_SIG_LEN,
+    &ctx->sig_len);
 }
 
 static void exec_verify(ecdsa_ctx_t *ctx)
