@@ -19,11 +19,27 @@
 #define BENCHMARK_ITERATIONS 100
 #define BENCHMARK_BATCH_SIZE 1
 
+#define SECURITY_LEVEL 1   // 1, 3, 5
 
-/* P-256: 65 bytes (PK), 32 bytes (SS) */
-#define ECDH_PUB_KEY_LEN     65
-#define SHARED_SECRET_LEN    32
-#define RAW_SECRET_MAX_LEN   32
+#if SECURITY_LEVEL == 1
+    #define ECC_BITS              256 /* P-256: 65 bytes (PK), 32 bytes (SS) */
+    #define PSA_HASH_ALG          PSA_ALG_SHA_256
+    #define ECDH_PUB_KEY_LEN      65
+    #define RAW_SECRET_MAX_LEN    32
+    #define SHARED_SECRET_LEN     32
+#elif SECURITY_LEVEL == 3
+    #define ECC_BITS              384 /* P-384: 97 bytes (PK), 48 bytes (SS) */
+    #define PSA_HASH_ALG          PSA_ALG_SHA_384
+    #define ECDH_PUB_KEY_LEN      97
+    #define RAW_SECRET_MAX_LEN    48
+    #define SHARED_SECRET_LEN     48
+#elif SECURITY_LEVEL == 5:
+    #define ECC_BITS              521 /* P-521: 65 bytes (PK), 64 bytes (SS) */
+    #define PSA_HASH_ALG          PSA_ALG_SHA_512
+    #define ECDH_PUB_KEY_LEN      133
+    #define RAW_SECRET_MAX_LEN    64
+    #define SHARED_SECRET_LEN     64
+#endif
 
 #define APP_SUCCESS 0
 #define APP_ERROR  -1
@@ -50,7 +66,7 @@ typedef struct {
     uint8_t *raw_buf;         // Buffer temporaneo per il segreto grezzo
     size_t pk_len;
     size_t ss_len;
-} ecdh_kem_ctx_t;
+} ecdh_ctx_t;
 
 static benchmark_results_t global_results;
 
@@ -80,7 +96,7 @@ static int create_ecdh_keypair(psa_key_id_t *key_id) {
     psa_set_key_lifetime(&attr, PSA_KEY_LIFETIME_VOLATILE);
     psa_set_key_algorithm(&attr, PSA_ALG_ECDH);
     psa_set_key_type(&attr, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
-    psa_set_key_bits(&attr, 256);
+    psa_set_key_bits(&attr, ECC_BITS);
 
     psa_status_t st = psa_generate_key(&attr, key_id);
     psa_reset_key_attributes(&attr);
@@ -89,20 +105,23 @@ static int create_ecdh_keypair(psa_key_id_t *key_id) {
 
 static inline int kdf_sha256(const uint8_t *in, size_t in_len, uint8_t *out) {
     size_t out_len;
-    psa_status_t st = psa_hash_compute(PSA_ALG_SHA_256, in, in_len, out, SHARED_SECRET_LEN, &out_len);
+    psa_status_t st = psa_hash_compute(PSA_HASH_ALG,
+                 in, in_len,
+                 out, SHARED_SECRET_LEN,
+                 &out_len);
     return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
 }
 
 
 /* --- KEM WRAPPER FUNCTIONS --- */
 
-static void exec_keygen(ecdh_kem_ctx_t *ctx) {
+static void exec_keygen(ecdh_ctx_t *ctx) {
     psa_destroy_key(ctx->sk_static);
     create_ecdh_keypair(&ctx->sk_static);
     psa_export_public_key(ctx->sk_static, ctx->public_key, ECDH_PUB_KEY_LEN, &ctx->pk_len);
 }
 
-static void exec_encaps(ecdh_kem_ctx_t *ctx) {
+static void exec_encaps(ecdh_ctx_t *ctx) {
     size_t raw_len;
     psa_destroy_key(ctx->sk_eph);
     create_ecdh_keypair(&ctx->sk_eph);
@@ -114,7 +133,7 @@ static void exec_encaps(ecdh_kem_ctx_t *ctx) {
     kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_e);
 }
 
-static void exec_decaps(ecdh_kem_ctx_t *ctx) {
+static void exec_decaps(ecdh_ctx_t *ctx) {
     size_t raw_len;
     // 1. Alice calculate the init SS based on EHP PK of Bob (CT)
     psa_raw_key_agreement(PSA_ALG_ECDH, ctx->sk_static, ctx->ciphertext, ctx->pk_len, ctx->raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
@@ -161,10 +180,10 @@ int main(void) {
     k_thread_priority_set(k_current_get(), K_PRIO_COOP(0));
     
     /* 1. Initialization */
-    if (psa_crypto_init() != PSA_SUCCESS) return -1;
+    if (psa_crypto_init() != PSA_SUCCESS) return APP_ERROR;
     timing_init();
 
-    ecdh_kem_ctx_t ctx = {
+    ecdh_ctx_t ctx = {
         .public_key = malloc(ECDH_PUB_KEY_LEN),
         .ciphertext = malloc(ECDH_PUB_KEY_LEN),
         .shared_secret_e = malloc(SHARED_SECRET_LEN),
@@ -209,17 +228,17 @@ int main(void) {
 
     /* 4. Verification */
     printf("================================================================================\n");
-    printf("Sample computation for KEM ECDH-P256\n");
+    printf("Sample computation for ECDH-P256\n");
     printf("================================================================================\n");
 
     if (memcmp(ctx.shared_secret_e, ctx.shared_secret_d, SHARED_SECRET_LEN) != 0) {
         fprintf(stderr, "ERROR: shared secrets are not equal\n");
-        return -1;
+        return APP_ERROR;
     } else {
         printf("shared secrets are equal\n");    
     }
 
-    print_benchmark_results("ECDH-P256-KEM", &global_results);
+    print_benchmark_results("ECDH-P256", &global_results);
     print_memory_results();
 
     /* 5. Cleanup */    
@@ -229,5 +248,5 @@ int main(void) {
     free(ctx.shared_secret_e); free(ctx.shared_secret_d); free(ctx.raw_buf);
 
     printf("Test done\n");
-    return 0;
+    return APP_SUCCESS;
 }
