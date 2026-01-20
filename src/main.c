@@ -19,7 +19,7 @@
 #define BENCHMARK_ITERATIONS 100
 #define BENCHMARK_BATCH_SIZE 1
 
-#define SECURITY_LEVEL 1   // 1, 3, 5
+#define SECURITY_LEVEL 5   // 1, 3, 5
 
 #if SECURITY_LEVEL == 1
     #define ECC_BITS              256 /* P-256: 65 bytes (PK), 32 bytes (SS) */
@@ -33,7 +33,7 @@
     #define ECDH_PUB_KEY_LEN      97
     #define RAW_SECRET_MAX_LEN    48
     #define SHARED_SECRET_LEN     48
-#elif SECURITY_LEVEL == 5:
+#elif SECURITY_LEVEL == 5
     #define ECC_BITS              521 /* P-521: 65 bytes (PK), 64 bytes (SS) */
     #define PSA_HASH_ALG          PSA_ALG_SHA_512
     #define ECDH_PUB_KEY_LEN      133
@@ -238,7 +238,7 @@ int main(void) {
         printf("shared secrets are equal\n");    
     }
 
-    print_benchmark_results("ECDH-P256", &global_results);
+    print_benchmark_results("ECDH", &global_results);
     print_memory_results();
 
     /* 5. Cleanup */    
