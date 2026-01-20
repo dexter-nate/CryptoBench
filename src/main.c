@@ -311,7 +311,7 @@ int main(void) {
     /* Make main thread cooperative */
     k_thread_priority_set(k_current_get(), K_PRIO_COOP(0));
 
-    printf("Testing ML-DSA using liboqs version %s\n", OQS_version());
+    printf("Testing DSA using liboqs version %s\n", OQS_version());
 
     OQS_init();
     OQS_randombytes_custom_algorithm(zephyr_randombytes);
