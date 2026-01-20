@@ -18,7 +18,7 @@
 #define BENCHMARK_ITERATIONS 100
 #define BENCHMARK_BATCH_SIZE 1
 
-#define SECURITY_LEVEL 1
+#define SECURITY_LEVEL 3
 
 #if SECURITY_LEVEL == 1
 
@@ -267,10 +267,10 @@ int main(void)
 
     /* 4. Verification */
     printf("================================================================================\n");
-    printf("Sample computation for ECDSA-P256\n");
+    printf("Sample computation for ECDSA-P%d\n", ECC_BITS);
     printf("================================================================================\n");
 
-    print_benchmark_results("ECDSA-P256", &global_results);
+    print_benchmark_results("ECDSA", &global_results);
     print_memory_results();
 
     psa_destroy_key(ctx.sk);
