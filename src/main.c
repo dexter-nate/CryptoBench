@@ -8,8 +8,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/timing/timing.h>
 
-
-// PSA Crypto (ECDH & SHA-256)
+// PSA Crypto (ECDSA & SHA-256)
 #include <psa/crypto.h>
 #include <psa/crypto_extra.h>
 
@@ -19,11 +18,11 @@
 #define BENCHMARK_ITERATIONS 100
 #define BENCHMARK_BATCH_SIZE 1
 
-
-/* P-256: 65 bytes (PK), 32 bytes (SS) */
-#define ECDH_PUB_KEY_LEN     65
-#define SHARED_SECRET_LEN    32
-#define RAW_SECRET_MAX_LEN   32
+/* P-256: 65 bytes (PK), 64 bytes (S) */
+#define ECDSA_PUB_KEY_LEN     65
+#define ECDSA_SIG_LEN         64
+#define HASH_LEN              32
+#define MESSAGE_LEN           100
 
 #define APP_SUCCESS 0
 #define APP_ERROR  -1
@@ -34,92 +33,115 @@
 typedef struct {
     uint64_t full_cycle[BENCHMARK_ITERATIONS];
     uint64_t keygen[BENCHMARK_ITERATIONS];
-    uint64_t encaps[BENCHMARK_ITERATIONS];
-    uint64_t decaps[BENCHMARK_ITERATIONS];
+    uint64_t sign[BENCHMARK_ITERATIONS];
+    uint64_t verify[BENCHMARK_ITERATIONS];
 } benchmark_results_t;
 
 typedef struct {
-    psa_key_id_t sk_static;
-    psa_key_id_t sk_eph;
+    psa_key_id_t sk;
+    psa_key_id_t pk;
 
-    uint8_t *public_key;      // PK statica di Alice
-    uint8_t *ciphertext;      // PK effimera di Bob (analogia ML-KEM)
-    uint8_t *shared_secret_e; // Chiave derivata lato Encaps
-    uint8_t *shared_secret_d; // Chiave derivata lato Decaps
-    
-    uint8_t *raw_buf;         // Buffer temporaneo per il segreto grezzo
+    uint8_t *public_key;
+    uint8_t *signature;
+    uint8_t *hash;
+    uint8_t *message;
+
     size_t pk_len;
-    size_t ss_len;
-} ecdh_kem_ctx_t;
+    size_t sig_len;
+} ecdsa_ctx_t;
 
 static benchmark_results_t global_results;
 
 
 /* --- MACROS --- */
 
-#define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)    \
-    do {                                                                 \
-        timing_t _start, _end;                                           \
-        unsigned int _key;                                               \
-        _key = irq_lock();                                               \
-        _start = timing_counter_get();                                   \
-        for (int _i = 0; _i < (batch_size); _i++) {                      \
-            code_block;                                                  \
-        }                                                                \
-        _end = timing_counter_get();                                     \
-        irq_unlock(_key);                                                \
+#define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)     \
+    do {                                                                  \
+        timing_t _start, _end;                                            \
+        unsigned int _key;                                                \
+        _key = irq_lock();                                                \
+        _start = timing_counter_get();                                    \
+        for (int _i = 0; _i < (batch_size); _i++) {                       \
+            code_block;                                                   \
+        }                                                                 \
+        _end = timing_counter_get();                                      \
+        irq_unlock(_key);                                                 \
         array[index] = timing_cycles_get(&_start, &_end) / (batch_size); \
     } while (0)
 
 
-/* --- PSA HELPER FUNCTIONS --- */
+/* --- PSA HELPERS --- */
 
-static int create_ecdh_keypair(psa_key_id_t *key_id) {
+static int create_ecdsa_keypair(psa_key_id_t *key_id)
+{
     psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
-    psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_DERIVE | PSA_KEY_USAGE_EXPORT);
+
+    psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_SIGN_HASH | PSA_KEY_USAGE_VERIFY_HASH | PSA_KEY_USAGE_EXPORT);
     psa_set_key_lifetime(&attr, PSA_KEY_LIFETIME_VOLATILE);
-    psa_set_key_algorithm(&attr, PSA_ALG_ECDH);
+    psa_set_key_algorithm(&attr, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
     psa_set_key_type(&attr, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
     psa_set_key_bits(&attr, 256);
 
     psa_status_t st = psa_generate_key(&attr, key_id);
     psa_reset_key_attributes(&attr);
+
     return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
 }
 
-static inline int kdf_sha256(const uint8_t *in, size_t in_len, uint8_t *out) {
-    size_t out_len;
-    psa_status_t st = psa_hash_compute(PSA_ALG_SHA_256, in, in_len, out, SHARED_SECRET_LEN, &out_len);
+static int import_pub_key(ecdsa_ctx_t *ctx)
+{
+    psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
+
+    psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_VERIFY_HASH);
+    psa_set_key_lifetime(&attr, PSA_KEY_LIFETIME_VOLATILE);
+    psa_set_key_algorithm(&attr, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
+    psa_set_key_type(&attr, PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1));
+    psa_set_key_bits(&attr, 256);
+
+    psa_status_t st = psa_import_key(&attr,
+        ctx->public_key, ctx->pk_len, &ctx->pk);
+
+    psa_reset_key_attributes(&attr);
     return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
 }
 
 
-/* --- KEM WRAPPER FUNCTIONS --- */
+/* --- ECDSA WRAPPER FUNCTIONS --- */
 
-static void exec_keygen(ecdh_kem_ctx_t *ctx) {
-    psa_destroy_key(ctx->sk_static);
-    create_ecdh_keypair(&ctx->sk_static);
-    psa_export_public_key(ctx->sk_static, ctx->public_key, ECDH_PUB_KEY_LEN, &ctx->pk_len);
+static void exec_keygen(ecdsa_ctx_t *ctx)
+{
+    psa_destroy_key(ctx->sk);
+    psa_destroy_key(ctx->pk);
+
+    create_ecdsa_keypair(&ctx->sk);
+
+    psa_export_public_key(ctx->sk,
+        ctx->public_key, ECDSA_PUB_KEY_LEN, &ctx->pk_len);
+
+    import_pub_key(ctx);
 }
 
-static void exec_encaps(ecdh_kem_ctx_t *ctx) {
-    size_t raw_len;
-    psa_destroy_key(ctx->sk_eph);
-    create_ecdh_keypair(&ctx->sk_eph);
-    // 1. Bob export EPH PK (CT)
-    psa_export_public_key(ctx->sk_eph, ctx->ciphertext, ECDH_PUB_KEY_LEN, &ctx->pk_len);
-    // 2. Bob calculate the init SS
-    psa_raw_key_agreement(PSA_ALG_ECDH, ctx->sk_eph, ctx->public_key, ctx->pk_len, ctx->raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
-    // 3. Bob derive the final SS
-    kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_e);
+static void exec_sign(ecdsa_ctx_t *ctx)
+{
+    size_t olen;
+
+    psa_hash_compute(PSA_ALG_SHA_256,
+        ctx->message, MESSAGE_LEN,
+        ctx->hash, HASH_LEN, &olen);
+
+    psa_sign_hash(ctx->sk,
+        PSA_ALG_ECDSA(PSA_ALG_SHA_256),
+        ctx->hash, HASH_LEN,
+        ctx->signature, ECDSA_SIG_LEN,
+        &ctx->sig_len);
 }
 
-static void exec_decaps(ecdh_kem_ctx_t *ctx) {
-    size_t raw_len;
-    // 1. Alice calculate the init SS based on EHP PK of Bob (CT)
-    psa_raw_key_agreement(PSA_ALG_ECDH, ctx->sk_static, ctx->ciphertext, ctx->pk_len, ctx->raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
-    // 2. Alice derive the final SS
-    kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_d);
+static void exec_verify(ecdsa_ctx_t *ctx)
+{
+    psa_verify_hash(ctx->pk,
+        PSA_ALG_ECDSA(PSA_ALG_SHA_256),
+        ctx->hash, HASH_LEN,
+        ctx->signature, ctx->sig_len);
 }
 
 
@@ -149,33 +171,34 @@ static void print_benchmark_results(const char *method_name, const benchmark_res
             i,
             res->full_cycle[i], timing_cycles_to_ns(res->full_cycle[i]),
             res->keygen[i],     timing_cycles_to_ns(res->keygen[i]),
-            res->encaps[i],     timing_cycles_to_ns(res->encaps[i]),
-            res->decaps[i],     timing_cycles_to_ns(res->decaps[i]));
+            res->sign[i],     timing_cycles_to_ns(res->sign[i]),
+            res->verify[i],     timing_cycles_to_ns(res->verify[i]));
     }
     printf("--- END RESULTS ---\n");
 }
 
 /* --- MAIN TEST LOGIC --- */
-int main(void) {
+int main(void)
+{
     /* Make main thread cooperative */
     k_thread_priority_set(k_current_get(), K_PRIO_COOP(0));
-    
+
     /* 1. Initialization */
-    if (psa_crypto_init() != PSA_SUCCESS) return -1;
+    if (psa_crypto_init() != PSA_SUCCESS) return APP_ERROR;
     timing_init();
 
-    ecdh_kem_ctx_t ctx = {
-        .public_key = malloc(ECDH_PUB_KEY_LEN),
-        .ciphertext = malloc(ECDH_PUB_KEY_LEN),
-        .shared_secret_e = malloc(SHARED_SECRET_LEN),
-        .shared_secret_d = malloc(SHARED_SECRET_LEN),
-        .raw_buf = malloc(RAW_SECRET_MAX_LEN),
-        .ss_len = SHARED_SECRET_LEN
+    ecdsa_ctx_t ctx = {
+        .public_key = malloc(ECDSA_PUB_KEY_LEN),
+        .signature  = malloc(ECDSA_SIG_LEN),
+        .hash       = malloc(HASH_LEN),
+        .message    = malloc(MESSAGE_LEN),
     };
 
-    /* 2. Warm-Up (not measured) */
+    memset(ctx.message, 0xA5, MESSAGE_LEN);
+
+    /* 2. Warm-Up (not measured) */    
     for (int i = 0; i < 5; i++) {
-        exec_keygen(&ctx); exec_encaps(&ctx); exec_decaps(&ctx);
+        exec_keygen(&ctx); exec_sign(&ctx); exec_verify(&ctx);
     }
 
     /* 3. Benchmarks */
@@ -184,50 +207,52 @@ int main(void) {
     // Full Cycle
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
         MEASURE_BATCH_AND_STORE(global_results.full_cycle, i, BENCHMARK_BATCH_SIZE, {
-            exec_keygen(&ctx); exec_encaps(&ctx); exec_decaps(&ctx);
+            exec_keygen(&ctx);
+            exec_sign(&ctx);
+            exec_verify(&ctx);
         });
     }
 
     // KeyGen Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.keygen, i, BENCHMARK_BATCH_SIZE, { exec_keygen(&ctx); });
+        MEASURE_BATCH_AND_STORE(global_results.keygen, i, BENCHMARK_BATCH_SIZE, {
+            exec_keygen(&ctx);
+        });
     }
 
-    // Encaps Only
+    // Sign Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
         exec_keygen(&ctx);
-        MEASURE_BATCH_AND_STORE(global_results.encaps, i, BENCHMARK_BATCH_SIZE, { exec_encaps(&ctx); });
+        MEASURE_BATCH_AND_STORE(global_results.sign, i, BENCHMARK_BATCH_SIZE, {
+            exec_sign(&ctx);
+        });
     }
 
-    // Decaps Only
+    // Verify Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        exec_keygen(&ctx); exec_encaps(&ctx);
-        MEASURE_BATCH_AND_STORE(global_results.decaps, i, BENCHMARK_BATCH_SIZE, { exec_decaps(&ctx); });
+        exec_keygen(&ctx);
+        exec_sign(&ctx);
+        MEASURE_BATCH_AND_STORE(global_results.verify, i, BENCHMARK_BATCH_SIZE, {
+            exec_verify(&ctx);
+        });
     }
 
     timing_stop();
 
     /* 4. Verification */
     printf("================================================================================\n");
-    printf("Sample computation for KEM ECDH-P256\n");
+    printf("Sample computation for ECDSA-P256\n");
     printf("================================================================================\n");
 
-    if (memcmp(ctx.shared_secret_e, ctx.shared_secret_d, SHARED_SECRET_LEN) != 0) {
-        fprintf(stderr, "ERROR: shared secrets are not equal\n");
-        return -1;
-    } else {
-        printf("shared secrets are equal\n");    
-    }
-
-    print_benchmark_results("ECDH-P256-KEM", &global_results);
+    print_benchmark_results("ECDSA-P256", &global_results);
     print_memory_results();
 
-    /* 5. Cleanup */    
-    psa_destroy_key(ctx.sk_static);
-    psa_destroy_key(ctx.sk_eph);
-    free(ctx.public_key); free(ctx.ciphertext); 
-    free(ctx.shared_secret_e); free(ctx.shared_secret_d); free(ctx.raw_buf);
+    psa_destroy_key(ctx.sk);
+    psa_destroy_key(ctx.pk);
+
+    free(ctx.public_key); free(ctx.signature);
+    free(ctx.hash); free(ctx.message);
 
     printf("Test done\n");
-    return 0;
+    return APP_SUCCESS;
 }
