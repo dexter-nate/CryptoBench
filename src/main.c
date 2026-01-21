@@ -248,7 +248,7 @@ int main(void) {
     /* 5. Cleanup */    
     psa_destroy_key(ctx.sk_static);
     psa_destroy_key(ctx.sk_eph);
-    
+
     free(ctx.public_key); free(ctx.ciphertext); 
     free(ctx.shared_secret_e); free(ctx.shared_secret_d); free(ctx.raw_buf);
 
