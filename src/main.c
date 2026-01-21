@@ -311,13 +311,13 @@ int main(void) {
     /* Make main thread cooperative */
     k_thread_priority_set(k_current_get(), K_PRIO_COOP(0));
 
-    printf("Testing DSA using liboqs version %s\n", OQS_version());
+    printf("Testing DSA algorithms using liboqs version %s\n", OQS_version());
 
     OQS_init();
     OQS_randombytes_custom_algorithm(zephyr_randombytes);
     timing_init();
 
-    static const char *SIGS[] = {OQS_SIG_alg_ml_dsa_87};
+    static const char *SIGS[] = {OQS_SIG_alg_ml_dsa_44};
 
     for (size_t i = 0; i < sizeof(SIGS)/sizeof(SIGS[0]); i++) {
         const char *alg_name = SIGS[i];
