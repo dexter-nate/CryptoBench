@@ -18,7 +18,7 @@
 #define BENCHMARK_ITERATIONS 100
 #define BENCHMARK_BATCH_SIZE 1
 
-#define SECURITY_LEVEL 5
+#define SECURITY_LEVEL 1
 
 #if SECURITY_LEVEL == 1
 
@@ -165,7 +165,7 @@ psa_sign_hash(ctx->sk,
 static void exec_verify(ecdsa_ctx_t *ctx)
 {
     psa_verify_hash(ctx->pk,
-        PSA_ALG_ECDSA(PSA_ALG_SHA_256),
+        PSA_ALG_ECDSA(PSA_HASH_ALG),
         ctx->hash, HASH_LEN,
         ctx->signature, ctx->sig_len);
 }
