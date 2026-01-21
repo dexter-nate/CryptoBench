@@ -332,7 +332,7 @@ int main(void)
     OQS_randombytes_custom_algorithm(zephyr_randombytes);
     timing_init();
 
-    static const char *KEMS[] = {OQS_KEM_alg_ml_kem_1024};
+    static const char *KEMS[] = {OQS_KEM_alg_ml_kem_512};
 
     for (int i = 0; i < sizeof(KEMS)/sizeof(KEMS[0]); i++) {
         const char *alg_name = KEMS[i];
