@@ -19,20 +19,23 @@
 #define BENCHMARK_ITERATIONS 100
 #define BENCHMARK_BATCH_SIZE 1
 
-#define SECURITY_LEVEL 5   // 1, 3, 5
+#define SECURITY_LEVEL 1
 
 #if SECURITY_LEVEL == 1
+
     #define ECC_BITS              256 /* P-256: 65 bytes (PK), 32 bytes (SS) */
     #define PSA_HASH_ALG          PSA_ALG_SHA_256
     #define ECDH_PUB_KEY_LEN      65
     #define RAW_SECRET_MAX_LEN    32
     #define SHARED_SECRET_LEN     32
+
 #elif SECURITY_LEVEL == 3
     #define ECC_BITS              384 /* P-384: 97 bytes (PK), 48 bytes (SS) */
     #define PSA_HASH_ALG          PSA_ALG_SHA_384
     #define ECDH_PUB_KEY_LEN      97
     #define RAW_SECRET_MAX_LEN    48
     #define SHARED_SECRET_LEN     48
+
 #elif SECURITY_LEVEL == 5
     #define ECC_BITS              521 /* P-521: 65 bytes (PK), 64 bytes (SS) */
     #define PSA_HASH_ALG          PSA_ALG_SHA_512
@@ -40,6 +43,7 @@
     #define RAW_SECRET_MAX_LEN    64
     #define SHARED_SECRET_LEN     64
 #endif
+
 
 #define APP_SUCCESS 0
 #define APP_ERROR  -1
@@ -228,7 +232,7 @@ int main(void) {
 
     /* 4. Verification */
     printf("================================================================================\n");
-    printf("Sample computation for ECDH-P256\n");
+    printf("Sample computation for ECDH-P%d\n", ECC_BITS);
     printf("================================================================================\n");
 
     if (memcmp(ctx.shared_secret_e, ctx.shared_secret_d, SHARED_SECRET_LEN) != 0) {
@@ -244,6 +248,7 @@ int main(void) {
     /* 5. Cleanup */    
     psa_destroy_key(ctx.sk_static);
     psa_destroy_key(ctx.sk_eph);
+    
     free(ctx.public_key); free(ctx.ciphertext); 
     free(ctx.shared_secret_e); free(ctx.shared_secret_d); free(ctx.raw_buf);
 
