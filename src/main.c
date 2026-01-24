@@ -6,8 +6,8 @@
 #include <stdbool.h>
 
 #include <zephyr/kernel.h>
+#include <zephyr/sys/util.h>
 #include <zephyr/timing/timing.h>
-
 
 // PSA Crypto (ECDH & SHA-256)
 #include <psa/crypto.h>
@@ -22,7 +22,6 @@
 #define SECURITY_LEVEL 1
 
 #if SECURITY_LEVEL == 1
-
     #define ECC_BITS              256 /* P-256: 65 bytes (PK), 32 bytes (SS) */
     #define PSA_HASH_ALG          PSA_ALG_SHA_256
     #define ECDH_PUB_KEY_LEN      65
@@ -37,7 +36,7 @@
     #define SHARED_SECRET_LEN     48
 
 #elif SECURITY_LEVEL == 5
-    #define ECC_BITS              521 /* P-521: 65 bytes (PK), 64 bytes (SS) */
+    #define ECC_BITS              521 /* P-521: 133 bytes (PK), 64 bytes (SS) */
     #define PSA_HASH_ALG          PSA_ALG_SHA_512
     #define ECDH_PUB_KEY_LEN      133
     #define RAW_SECRET_MAX_LEN    64
@@ -77,19 +76,28 @@ static benchmark_results_t global_results;
 
 /* --- MACROS --- */
 
-#define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)    \
-    do {                                                                 \
-        timing_t _start, _end;                                           \
-        unsigned int _key;                                               \
-        _key = irq_lock();                                               \
-        _start = timing_counter_get();                                   \
-        for (int _i = 0; _i < (batch_size); _i++) {                      \
-            code_block;                                                  \
-        }                                                                \
-        _end = timing_counter_get();                                     \
-        irq_unlock(_key);                                                \
-        array[index] = timing_cycles_get(&_start, &_end) / (batch_size); \
+#define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)   \
+    do {                                                                \
+        timing_t _start, _end;                                          \
+        unsigned int _key = 0;                                          \
+                                                                        \
+        if (!IS_ENABLED(CONFIG_PSA_CRYPTO_DRIVER_CC3XX)) {              \
+            _key = irq_lock();                                          \
+        }                                                               \
+                                                                        \
+        _start = timing_counter_get();                                  \
+        for (int _i = 0; _i < (batch_size); _i++) {                     \
+            code_block;                                                 \
+        }                                                               \
+        _end = timing_counter_get();                                    \
+                                                                        \
+        if (!IS_ENABLED(CONFIG_PSA_CRYPTO_DRIVER_CC3XX)) {              \
+            irq_unlock(_key);                                           \
+        }                                                               \
+                                                                        \
+        array[index] = timing_cycles_get(&_start, &_end) / (batch_size);\
     } while (0)
+
 
 
 /* --- PSA HELPER FUNCTIONS --- */
@@ -178,7 +186,9 @@ static void print_benchmark_results(const char *method_name, const benchmark_res
     printf("--- END RESULTS ---\n");
 }
 
+
 /* --- MAIN TEST LOGIC --- */
+
 int main(void) {
     /* Make main thread cooperative */
     k_thread_priority_set(k_current_get(), K_PRIO_COOP(0));
