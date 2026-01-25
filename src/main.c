@@ -61,12 +61,12 @@ typedef struct {
     psa_key_id_t sk_static;
     psa_key_id_t sk_eph;
 
-    uint8_t *public_key;      // PK statica di Alice
-    uint8_t *ciphertext;      // PK effimera di Bob (analogia ML-KEM)
-    uint8_t *shared_secret_e; // Chiave derivata lato Encaps
-    uint8_t *shared_secret_d; // Chiave derivata lato Decaps
+    uint8_t *public_key;      
+    uint8_t *ciphertext;      
+    uint8_t *shared_secret_e; 
+    uint8_t *shared_secret_d; 
     
-    uint8_t *raw_buf;         // Buffer temporaneo per il segreto grezzo
+    uint8_t *raw_buf;
     size_t pk_len;
     size_t ss_len;
 } ecdh_ctx_t;
@@ -99,7 +99,6 @@ static benchmark_results_t global_results;
     } while (0)
 
 
-
 /* --- PSA HELPER FUNCTIONS --- */
 
 static int create_ecdh_keypair(psa_key_id_t *key_id) {
@@ -117,10 +116,7 @@ static int create_ecdh_keypair(psa_key_id_t *key_id) {
 
 static inline int kdf_sha256(const uint8_t *in, size_t in_len, uint8_t *out) {
     size_t out_len;
-    psa_status_t st = psa_hash_compute(PSA_HASH_ALG,
-                 in, in_len,
-                 out, SHARED_SECRET_LEN,
-                 &out_len);
+    psa_status_t st = psa_hash_compute(PSA_HASH_ALG, in, in_len, out, SHARED_SECRET_LEN, &out_len);
     return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
 }
 
@@ -137,19 +133,14 @@ static void exec_encaps(ecdh_ctx_t *ctx) {
     size_t raw_len;
     psa_destroy_key(ctx->sk_eph);
     create_ecdh_keypair(&ctx->sk_eph);
-    // 1. Bob export EPH PK (CT)
     psa_export_public_key(ctx->sk_eph, ctx->ciphertext, ECDH_PUB_KEY_LEN, &ctx->pk_len);
-    // 2. Bob calculate the init SS
     psa_raw_key_agreement(PSA_ALG_ECDH, ctx->sk_eph, ctx->public_key, ctx->pk_len, ctx->raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
-    // 3. Bob derive the final SS
     kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_e);
 }
 
 static void exec_decaps(ecdh_ctx_t *ctx) {
     size_t raw_len;
-    // 1. Alice calculate the init SS based on EHP PK of Bob (CT)
     psa_raw_key_agreement(PSA_ALG_ECDH, ctx->sk_static, ctx->ciphertext, ctx->pk_len, ctx->raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
-    // 2. Alice derive the final SS
     kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_d);
 }
 
