@@ -6,6 +6,7 @@
 #include <stdbool.h>
 
 #include <zephyr/kernel.h>
+#include <zephyr/sys/util.h>
 #include <zephyr/timing/timing.h>
 
 // PSA Crypto (ECDSA & SHA-256)
@@ -21,28 +22,22 @@
 #define SECURITY_LEVEL 1
 
 #if SECURITY_LEVEL == 1
-
-    #define ECC_BITS              256
+    #define ECC_BITS              256 /* P-256: 65 bytes (PK), 32 bytes (SS) */
     #define PSA_HASH_ALG          PSA_ALG_SHA_256
-
     #define ECDSA_PUB_KEY_LEN     65
     #define ECDSA_SIG_LEN         64
     #define HASH_LEN              32
 
 #elif SECURITY_LEVEL == 3
-
-    #define ECC_BITS              384
+    #define ECC_BITS              384 /* P-256: 97 bytes (PK), 48 bytes (SS) */
     #define PSA_HASH_ALG          PSA_ALG_SHA_384
-
     #define ECDSA_PUB_KEY_LEN     97
     #define ECDSA_SIG_LEN         96
     #define HASH_LEN              48
 
 #elif SECURITY_LEVEL == 5
-
-    #define ECC_BITS              521
+    #define ECC_BITS              521 /* P-256: 133 bytes (PK), 64 bytes (SS) */
     #define PSA_HASH_ALG          PSA_ALG_SHA_512
-
     #define ECDSA_PUB_KEY_LEN     133
     #define ECDSA_SIG_LEN         132
     #define HASH_LEN              64
@@ -81,27 +76,34 @@ static benchmark_results_t global_results;
 
 /* --- MACROS --- */
 
-#define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)     \
-    do {                                                                  \
-        timing_t _start, _end;                                            \
-        unsigned int _key;                                                \
-        _key = irq_lock();                                                \
-        _start = timing_counter_get();                                    \
-        for (int _i = 0; _i < (batch_size); _i++) {                       \
-            code_block;                                                   \
-        }                                                                 \
-        _end = timing_counter_get();                                      \
-        irq_unlock(_key);                                                 \
-        array[index] = timing_cycles_get(&_start, &_end) / (batch_size); \
+#define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)   \
+    do {                                                                \
+        timing_t _start, _end;                                          \
+        unsigned int _key = 0;                                          \
+                                                                        \
+        if (!IS_ENABLED(CONFIG_PSA_CRYPTO_DRIVER_CC3XX)) {              \
+            _key = irq_lock();                                          \
+        }                                                               \
+                                                                        \
+        _start = timing_counter_get();                                  \
+        for (int _i = 0; _i < (batch_size); _i++) {                     \
+            code_block;                                                 \
+        }                                                               \
+        _end = timing_counter_get();                                    \
+                                                                        \
+        if (!IS_ENABLED(CONFIG_PSA_CRYPTO_DRIVER_CC3XX)) {              \
+            irq_unlock(_key);                                           \
+        }                                                               \
+                                                                        \
+        array[index] = timing_cycles_get(&_start, &_end) / (batch_size);\
     } while (0)
 
 
-/* --- PSA HELPERS --- */
+/* --- PSA HELPER FUNCTIONS --- */
 
 static int create_ecdsa_keypair(psa_key_id_t *key_id)
 {
     psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
-
     psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_SIGN_HASH | PSA_KEY_USAGE_VERIFY_HASH | PSA_KEY_USAGE_EXPORT);
     psa_set_key_lifetime(&attr, PSA_KEY_LIFETIME_VOLATILE);
     psa_set_key_algorithm(&attr, PSA_ALG_ECDSA(PSA_HASH_ALG));
@@ -110,23 +112,19 @@ static int create_ecdsa_keypair(psa_key_id_t *key_id)
 
     psa_status_t st = psa_generate_key(&attr, key_id);
     psa_reset_key_attributes(&attr);
-
     return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
 }
 
 static int import_pub_key(ecdsa_ctx_t *ctx)
 {
     psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
-
     psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_VERIFY_HASH);
     psa_set_key_lifetime(&attr, PSA_KEY_LIFETIME_VOLATILE);
     psa_set_key_algorithm(&attr, PSA_ALG_ECDSA(PSA_HASH_ALG));
     psa_set_key_type(&attr, PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1));
     psa_set_key_bits(&attr, ECC_BITS);
 
-    psa_status_t st = psa_import_key(&attr,
-        ctx->public_key, ctx->pk_len, &ctx->pk);
-
+    psa_status_t st = psa_import_key(&attr, ctx->public_key, ctx->pk_len, &ctx->pk);
     psa_reset_key_attributes(&attr);
     return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
 }
@@ -138,36 +136,21 @@ static void exec_keygen(ecdsa_ctx_t *ctx)
 {
     psa_destroy_key(ctx->sk);
     psa_destroy_key(ctx->pk);
-
     create_ecdsa_keypair(&ctx->sk);
-
-    psa_export_public_key(ctx->sk,
-        ctx->public_key, ECDSA_PUB_KEY_LEN, &ctx->pk_len);
-
+    psa_export_public_key(ctx->sk, ctx->public_key, ECDSA_PUB_KEY_LEN, &ctx->pk_len);
     import_pub_key(ctx);
 }
 
 static void exec_sign(ecdsa_ctx_t *ctx)
 {
     size_t olen;
-
-    psa_hash_compute(PSA_HASH_ALG,
-    ctx->message, MESSAGE_LEN,
-    ctx->hash, HASH_LEN, &olen);
-
-psa_sign_hash(ctx->sk,
-    PSA_ALG_ECDSA(PSA_HASH_ALG),
-    ctx->hash, HASH_LEN,
-    ctx->signature, ECDSA_SIG_LEN,
-    &ctx->sig_len);
+    psa_hash_compute(PSA_HASH_ALG, ctx->message, MESSAGE_LEN, ctx->hash, HASH_LEN, &olen);
+    psa_sign_hash(ctx->sk, PSA_ALG_ECDSA(PSA_HASH_ALG), ctx->hash, HASH_LEN, ctx->signature, ECDSA_SIG_LEN, &ctx->sig_len);
 }
 
 static void exec_verify(ecdsa_ctx_t *ctx)
 {
-    psa_verify_hash(ctx->pk,
-        PSA_ALG_ECDSA(PSA_HASH_ALG),
-        ctx->hash, HASH_LEN,
-        ctx->signature, ctx->sig_len);
+    psa_verify_hash(ctx->pk, PSA_ALG_ECDSA(PSA_HASH_ALG), ctx->hash, HASH_LEN, ctx->signature, ctx->sig_len);
 }
 
 
@@ -203,7 +186,9 @@ static void print_benchmark_results(const char *method_name, const benchmark_res
     printf("--- END RESULTS ---\n");
 }
 
+
 /* --- MAIN TEST LOGIC --- */
+
 int main(void)
 {
     /* Make main thread cooperative */
@@ -273,6 +258,7 @@ int main(void)
     print_benchmark_results("ECDSA", &global_results);
     print_memory_results();
 
+    /* 5. Cleanup */    
     psa_destroy_key(ctx.sk);
     psa_destroy_key(ctx.pk);
 
