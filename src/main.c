@@ -101,15 +101,13 @@ static benchmark_results_t global_results;
 
 /* --- PSA HELPER FUNCTIONS --- */
 
-static int create_ecdsa_keypair(psa_key_id_t *key_id)
-{
+static int create_ecdsa_keypair(psa_key_id_t *key_id) {
     psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
-    psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_SIGN_HASH | PSA_KEY_USAGE_VERIFY_HASH | PSA_KEY_USAGE_EXPORT);
+    psa_set_key_usage_flags(&attr,  PSA_KEY_USAGE_SIGN_HASH);
     psa_set_key_lifetime(&attr, PSA_KEY_LIFETIME_VOLATILE);
     psa_set_key_algorithm(&attr, PSA_ALG_ECDSA(PSA_HASH_ALG));
     psa_set_key_type(&attr, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
     psa_set_key_bits(&attr, ECC_BITS);
-
     psa_status_t st = psa_generate_key(&attr, key_id);
     psa_reset_key_attributes(&attr);
     return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
@@ -123,7 +121,6 @@ static int import_pub_key(ecdsa_ctx_t *ctx)
     psa_set_key_algorithm(&attr, PSA_ALG_ECDSA(PSA_HASH_ALG));
     psa_set_key_type(&attr, PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1));
     psa_set_key_bits(&attr, ECC_BITS);
-
     psa_status_t st = psa_import_key(&attr, ctx->public_key, ctx->pk_len, &ctx->pk);
     psa_reset_key_attributes(&attr);
     return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
@@ -134,23 +131,37 @@ static int import_pub_key(ecdsa_ctx_t *ctx)
 
 static void exec_keygen(ecdsa_ctx_t *ctx)
 {
-    psa_destroy_key(ctx->sk);
-    psa_destroy_key(ctx->pk);
-    create_ecdsa_keypair(&ctx->sk);
-    psa_export_public_key(ctx->sk, ctx->public_key, ECDSA_PUB_KEY_LEN, &ctx->pk_len);
-    import_pub_key(ctx);
+    if (ctx->sk != PSA_KEY_ID_NULL) {
+        psa_status_t st = psa_destroy_key(ctx->sk);
+        __ASSERT(st == PSA_SUCCESS, "psa_destroy_key failed");
+        ctx->sk = PSA_KEY_ID_NULL;
+    }
+    if (ctx->pk != PSA_KEY_ID_NULL) {
+        psa_status_t st = psa_destroy_key(ctx->pk);
+        __ASSERT(st == PSA_SUCCESS, "psa_destroy_key failed");
+        ctx->pk = PSA_KEY_ID_NULL;
+    }
+    int ret = create_ecdsa_keypair(&ctx->sk);
+    __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
+    psa_status_t st = psa_export_public_key(ctx->sk, ctx->public_key, ECDSA_PUB_KEY_LEN, &ctx->pk_len);
+    __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
+    ret = import_pub_key(ctx);
+    __ASSERT(ret == APP_SUCCESS, "import_pub_key failed");
 }
 
 static void exec_sign(ecdsa_ctx_t *ctx)
 {
     size_t olen;
-    psa_hash_compute(PSA_HASH_ALG, ctx->message, MESSAGE_LEN, ctx->hash, HASH_LEN, &olen);
-    psa_sign_hash(ctx->sk, PSA_ALG_ECDSA(PSA_HASH_ALG), ctx->hash, HASH_LEN, ctx->signature, ECDSA_SIG_LEN, &ctx->sig_len);
+    psa_status_t st = psa_hash_compute(PSA_HASH_ALG, ctx->message, MESSAGE_LEN, ctx->hash, HASH_LEN, &olen);
+    __ASSERT(st == PSA_SUCCESS, "psa_hash_compute failed");
+    st = psa_sign_hash(ctx->sk, PSA_ALG_ECDSA(PSA_HASH_ALG), ctx->hash, HASH_LEN, ctx->signature, ECDSA_SIG_LEN, &ctx->sig_len);
+    __ASSERT(st == PSA_SUCCESS, "psa_sign_hash failed");
 }
 
 static void exec_verify(ecdsa_ctx_t *ctx)
 {
-    psa_verify_hash(ctx->pk, PSA_ALG_ECDSA(PSA_HASH_ALG), ctx->hash, HASH_LEN, ctx->signature, ctx->sig_len);
+    psa_status_t st = psa_verify_hash(ctx->pk, PSA_ALG_ECDSA(PSA_HASH_ALG), ctx->hash, HASH_LEN, ctx->signature, ctx->sig_len);
+    __ASSERT(st == PSA_SUCCESS, "psa_verify_hash failed");
 }
 
 
@@ -199,10 +210,14 @@ int main(void)
     timing_init();
 
     ecdsa_ctx_t ctx = {
+        .sk = PSA_KEY_ID_NULL,
+        .pk = PSA_KEY_ID_NULL,
         .public_key = malloc(ECDSA_PUB_KEY_LEN),
-        .signature  = malloc(ECDSA_SIG_LEN),
-        .hash       = malloc(HASH_LEN),
-        .message    = malloc(MESSAGE_LEN),
+        .signature = malloc(ECDSA_SIG_LEN),
+        .hash = malloc(HASH_LEN),
+        .message = malloc(MESSAGE_LEN),
+        .pk_len = ECDSA_PUB_KEY_LEN,
+        .sig_len = ECDSA_SIG_LEN
     };
 
     memset(ctx.message, 0xA5, MESSAGE_LEN);
