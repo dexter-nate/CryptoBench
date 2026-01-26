@@ -251,7 +251,7 @@ static OQS_STATUS sig_test_correctness(const char *method_name)
 
     /* 4. Verification */
     printf("================================================================================\n");
-    printf("Sample computation for SIG %s\n", ctx.sig->method_name);
+    printf("Sample computation for %s\n", ctx.sig->method_name);
     printf("================================================================================\n");
 
     // Negative Test (Invalid Signature)
@@ -311,7 +311,7 @@ int main(void) {
     /* Make main thread cooperative */
     k_thread_priority_set(k_current_get(), K_PRIO_COOP(0));
 
-    printf("Testing DSA algorithms using liboqs version %s\n", OQS_version());
+    printf("Testing SIG algorithms using liboqs version %s\n", OQS_version());
 
     OQS_init();
     OQS_randombytes_custom_algorithm(zephyr_randombytes);
