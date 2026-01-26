@@ -256,7 +256,7 @@ static OQS_STATUS kem_test_correctness(const char *method_name)
 
     /* 4. Verification */
     printf("================================================================================\n");
-    printf("Sample computation for KEM %s\n", ctx.kem->method_name);
+    printf("Sample computation for %s\n", ctx.kem->method_name);
     printf("================================================================================\n");
 
     // Logic Check
