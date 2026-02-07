@@ -16,7 +16,7 @@
 
 /* --- CONFIGURATION --- */
 
-#define BENCHMARK_ITERATIONS 10
+#define BENCHMARK_ITERATIONS 100
 #define BENCHMARK_BATCH_SIZE 1
 
 #define SECURITY_LEVEL 1
@@ -187,7 +187,7 @@ static void exec_keygen(ecdsa_ctx_t *ctx)
     __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
     psa_status_t st = psa_export_public_key(ctx->sk, ctx->public_key, ECDSA_PUB_KEY_LEN, &ctx->pk_len);
     __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
-    print_hex("PK", ctx->public_key, ctx->pk_len);    
+    // print_hex("PK", ctx->public_key, ctx->pk_len);    
     ret = import_pub_key(ctx);
     __ASSERT(ret == APP_SUCCESS, "import_pub_key failed");
 }
@@ -199,7 +199,7 @@ static void exec_sign(ecdsa_ctx_t *ctx)
     __ASSERT(st == PSA_SUCCESS, "psa_hash_compute failed");
     st = psa_sign_hash(ctx->sk, PSA_ALG_ECDSA(PSA_HASH_ALG), ctx->hash, HASH_LEN, ctx->signature, ECDSA_SIG_LEN, &ctx->sig_len);
     __ASSERT(st == PSA_SUCCESS, "psa_sign_hash failed");
-    print_hex("S", ctx->signature, ctx->sig_len);
+    // print_hex("S", ctx->signature, ctx->sig_len);
 }
 
 static void exec_verify(ecdsa_ctx_t *ctx)
