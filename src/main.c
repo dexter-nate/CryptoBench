@@ -35,7 +35,7 @@
     #define RAW_SECRET_MAX_LEN    48
     #define SHARED_SECRET_LEN     48
 
-#elif SECURITY_LEVEL == 5
+#elif SECURITY_LEVEL == 5  /* Not supported on nRF9161 */
     #define ECC_BITS              521 /* P-521: 133 bytes (PK), 64 bytes (SS) */
     #define PSA_HASH_ALG          PSA_ALG_SHA_512
     #define ECDH_PUB_KEY_LEN      133
