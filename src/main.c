@@ -22,7 +22,7 @@
 
 /* --- CONFIGURATION --- */
 
-#define BENCHMARK_ITERATIONS 100
+#define BENCHMARK_ITERATIONS 1
 #define BENCHMARK_BATCH_SIZE 1
 #define MESSAGE_LEN 100
 
@@ -118,28 +118,18 @@ static int verify_guard(const uint8_t *ptr, size_t size, const magic_t *magic)
 }
 
 
-/* --- SIGN WRAPPER FUNCTIONS --- */
-
-/* OQS Call Wrapper and Return Value Check (iff CONFIG_ASSERT=y) */
-static inline void exec_keygen(sig_context_t *ctx) {
-    OQS_STATUS rc = OQS_SIG_keypair(ctx->sig, ctx->public_key, ctx->secret_key);
-    __ASSERT(rc == OQS_SUCCESS, "OQS_SIG_keypair failed");
-}
-
-static inline void exec_sign(sig_context_t *ctx) {
-    OQS_STATUS rc = OQS_SIG_sign(ctx->sig, ctx->signature, &ctx->signature_len, ctx->message, MESSAGE_LEN,ctx->secret_key);
-    __ASSERT(rc == OQS_SUCCESS, "OQS_SIG_sign failed");
-}
-
-static inline void exec_verify(sig_context_t *ctx) {
-    OQS_STATUS rc = OQS_SIG_verify(ctx->sig, ctx->message, MESSAGE_LEN, ctx->signature, ctx->signature_len, ctx->public_key);
-    __ASSERT(rc == OQS_SUCCESS, "OQS_SIG_verify failed");
-}
-
-
 /* --- REPORTING FUNCTIONS --- */
 
-void print_memory_results(void)
+static void print_hex(const char *label, const uint8_t *buf, size_t len)
+{
+    printk("%s (%zu bytes): ", label, len);
+    for (size_t i = 0; i < len; i++) {
+        printk("%02X", buf[i]);
+    }
+    printk("\n");
+}
+
+static void print_memory_results(void)
 {
     size_t unused;
     struct k_thread *target_thread = k_current_get();
@@ -168,6 +158,28 @@ static void print_benchmark_results(const char *method, const benchmark_results_
             res->sign[i],       timing_cycles_to_ns(res->sign[i]),
             res->verify[i],     timing_cycles_to_ns(res->verify[i]));
     }
+}
+
+
+/* --- SIGN WRAPPER FUNCTIONS --- */
+
+/* OQS Call Wrapper and Return Value Check (iff CONFIG_ASSERT=y) */
+static inline void exec_keygen(sig_context_t *ctx) {
+    OQS_STATUS rc = OQS_SIG_keypair(ctx->sig, ctx->public_key, ctx->secret_key);
+    __ASSERT(rc == OQS_SUCCESS, "OQS_SIG_keypair failed");
+    // print_hex("PK", ctx->public_key, ctx->sig->length_public_key);
+    // print_hex("SK", ctx->secret_key, ctx->sig->length_secret_key);
+}
+
+static inline void exec_sign(sig_context_t *ctx) {
+    OQS_STATUS rc = OQS_SIG_sign(ctx->sig, ctx->signature, &ctx->signature_len, ctx->message, MESSAGE_LEN, ctx->secret_key);
+    __ASSERT(rc == OQS_SUCCESS, "OQS_SIG_sign failed");
+    // print_hex("S", ctx->signature, ctx->signature_len);
+}
+
+static inline void exec_verify(sig_context_t *ctx) {
+    OQS_STATUS rc = OQS_SIG_verify(ctx->sig, ctx->message, MESSAGE_LEN, ctx->signature, ctx->signature_len, ctx->public_key);
+    __ASSERT(rc == OQS_SUCCESS, "OQS_SIG_verify failed");
 }
 
 
