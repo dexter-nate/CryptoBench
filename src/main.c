@@ -35,7 +35,7 @@
     #define ECDSA_SIG_LEN         96
     #define HASH_LEN              48
 
-#elif SECURITY_LEVEL == 5
+#elif SECURITY_LEVEL == 5  /* Not supported on nRF9161 */
     #define ECC_BITS              521 /* P-256: 133 bytes (PK), 64 bytes (SS) */
     #define PSA_HASH_ALG          PSA_ALG_SHA_512
     #define ECDSA_PUB_KEY_LEN     133
