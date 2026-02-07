@@ -22,7 +22,7 @@
 
 /* --- CONFIGURATION --- */
 
-#define BENCHMARK_ITERATIONS 1
+#define BENCHMARK_ITERATIONS 100
 #define BENCHMARK_BATCH_SIZE 1
 
 
@@ -170,23 +170,23 @@ static inline void exec_keygen(kem_context_t *ctx)
 {
     OQS_STATUS rc = OQS_KEM_keypair(ctx->kem, ctx->public_key, ctx->secret_key);
     __ASSERT(rc == OQS_SUCCESS, "OQS_KEM_keypair failed");
-    print_hex("PK", ctx->public_key, ctx->kem->length_public_key);
-    print_hex("SK", ctx->secret_key, ctx->kem->length_secret_key);
+    // print_hex("PK", ctx->public_key, ctx->kem->length_public_key);
+    // print_hex("SK", ctx->secret_key, ctx->kem->length_secret_key);
 }
 
 static inline void exec_encaps(kem_context_t *ctx)
 {
     OQS_STATUS rc = OQS_KEM_encaps(ctx->kem, ctx->ciphertext, ctx->shared_secret_e, ctx->public_key);
     __ASSERT(rc == OQS_SUCCESS, "OQS_KEM_encaps failed");
-    print_hex("CT", ctx->ciphertext, ctx->kem->length_ciphertext);
-    print_hex("SS (enc)", ctx->shared_secret_e, ctx->kem->length_shared_secret);
+    // print_hex("CT", ctx->ciphertext, ctx->kem->length_ciphertext);
+    // print_hex("SS (enc)", ctx->shared_secret_e, ctx->kem->length_shared_secret);
 }
 
 static inline void exec_decaps(kem_context_t *ctx)
 {
     OQS_STATUS rc = OQS_KEM_decaps(ctx->kem, ctx->shared_secret_d, ctx->ciphertext, ctx->secret_key);
     __ASSERT(rc == OQS_SUCCESS, "OQS_KEM_decaps failed");
-    print_hex("SS (dec)", ctx->shared_secret_d, ctx->kem->length_shared_secret);
+    // print_hex("SS (dec)", ctx->shared_secret_d, ctx->kem->length_shared_secret);
 }
 
 
