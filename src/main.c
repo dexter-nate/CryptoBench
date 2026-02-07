@@ -16,7 +16,7 @@
 
 /* --- CONFIGURATION --- */
 
-#define BENCHMARK_ITERATIONS 100
+#define BENCHMARK_ITERATIONS 10
 #define BENCHMARK_BATCH_SIZE 1
 
 #define SECURITY_LEVEL 1
@@ -72,6 +72,16 @@ typedef struct {
 } ecdh_ctx_t;
 
 static benchmark_results_t global_results;
+
+
+void print_hex(const char *label, const uint8_t *buf, size_t len)
+{
+    printk("%s (%zu bytes): ", label, len);
+    for (size_t i = 0; i < len; i++) {
+        printk("%02X", buf[i]);
+    }
+    printk("\n");
+}
 
 
 /* --- MACROS --- */
@@ -132,6 +142,7 @@ static void exec_keygen(ecdh_ctx_t *ctx) {
     __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
     psa_status_t st = psa_export_public_key(ctx->sk_static, ctx->public_key, ECDH_PUB_KEY_LEN, &ctx->pk_len);
     __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
+    // print_hex("STAT PK", ctx->public_key, ctx->pk_len);
 }
 
 static void exec_encaps(ecdh_ctx_t *ctx) {
@@ -144,10 +155,12 @@ static void exec_encaps(ecdh_ctx_t *ctx) {
     __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
     psa_status_t st = psa_export_public_key(ctx->sk_eph, ctx->ciphertext, ECDH_PUB_KEY_LEN, &ctx->pk_len);
     __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
+    // print_hex(" EPH PK", ctx->ciphertext, ctx->pk_len);
     st = psa_raw_key_agreement(PSA_ALG_ECDH, ctx->sk_eph, ctx->public_key, ctx->pk_len, ctx->raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
     __ASSERT(st == PSA_SUCCESS, "psa_raw_key_agreement failed");
     ret = kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_e);
     __ASSERT(ret == APP_SUCCESS, "kdf_sha256 failed");
+    // print_hex("SS (Encaps)", ctx->shared_secret_e, SHARED_SECRET_LEN);
 }
 
 static void exec_decaps(ecdh_ctx_t *ctx) {
@@ -156,7 +169,7 @@ static void exec_decaps(ecdh_ctx_t *ctx) {
     __ASSERT(st == PSA_SUCCESS, "psa_raw_key_agreement failed");
     int ret = kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_d);
     __ASSERT(ret == APP_SUCCESS, "kdf_sha256 failed");
-
+    // print_hex("SS (Decaps)", ctx->shared_secret_d, SHARED_SECRET_LEN);
     st = psa_destroy_key(ctx->sk_eph);
     __ASSERT(st == PSA_SUCCESS, "psa_destroy_key failed");
     ctx->sk_eph = PSA_KEY_ID_NULL;
