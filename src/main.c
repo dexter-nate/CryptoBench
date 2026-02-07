@@ -22,7 +22,7 @@
 
 /* --- CONFIGURATION --- */
 
-#define BENCHMARK_ITERATIONS 100
+#define BENCHMARK_ITERATIONS 1
 #define BENCHMARK_BATCH_SIZE 1
 
 
@@ -120,31 +120,18 @@ static int verify_guard(const uint8_t *ptr, size_t size, const magic_t *magic_re
 }
 
 
-/* --- KEM WRAPPER FUNCTIONS --- */
-
-/* OQS Call Wrapper and Return Value Check (iff CONFIG_ASSERT=y) */
-static inline void exec_keygen(kem_context_t *ctx)
-{
-    OQS_STATUS rc = OQS_KEM_keypair(ctx->kem, ctx->public_key, ctx->secret_key);
-    __ASSERT(rc == OQS_SUCCESS, "OQS_KEM_keypair failed");
-}
-
-static inline void exec_encaps(kem_context_t *ctx)
-{
-    OQS_STATUS rc = OQS_KEM_encaps(ctx->kem, ctx->ciphertext, ctx->shared_secret_e, ctx->public_key);
-    __ASSERT(rc == OQS_SUCCESS, "OQS_KEM_encaps failed");
-}
-
-static inline void exec_decaps(kem_context_t *ctx)
-{
-    OQS_STATUS rc = OQS_KEM_decaps(ctx->kem, ctx->shared_secret_d, ctx->ciphertext, ctx->secret_key);
-    __ASSERT(rc == OQS_SUCCESS, "OQS_KEM_decaps failed");
-}
-
-
 /* --- REPORTING FUNCTIONS --- */
 
-void print_memory_results(void)
+static void print_hex(const char *label, const uint8_t *buf, size_t len)
+{
+    printk("%s (%zu bytes): ", label, len);
+    for (size_t i = 0; i < len; i++) {
+        printk("%02X", buf[i]);
+    }
+    printk("\n");
+}
+
+static void print_memory_results(void)
 {
     size_t unused;
     struct k_thread *target_thread = k_current_get();
@@ -173,6 +160,33 @@ static void print_benchmark_results(const char *method_name, const benchmark_res
             res->decaps[i],     timing_cycles_to_ns(res->decaps[i]));
     }
     printf("--- END RESULTS ---\n");
+}
+
+
+/* --- KEM WRAPPER FUNCTIONS --- */
+
+/* OQS Call Wrapper and Return Value Check (iff CONFIG_ASSERT=y) */
+static inline void exec_keygen(kem_context_t *ctx)
+{
+    OQS_STATUS rc = OQS_KEM_keypair(ctx->kem, ctx->public_key, ctx->secret_key);
+    __ASSERT(rc == OQS_SUCCESS, "OQS_KEM_keypair failed");
+    print_hex("PK", ctx->public_key, ctx->kem->length_public_key);
+    print_hex("SK", ctx->secret_key, ctx->kem->length_secret_key);
+}
+
+static inline void exec_encaps(kem_context_t *ctx)
+{
+    OQS_STATUS rc = OQS_KEM_encaps(ctx->kem, ctx->ciphertext, ctx->shared_secret_e, ctx->public_key);
+    __ASSERT(rc == OQS_SUCCESS, "OQS_KEM_encaps failed");
+    print_hex("CT", ctx->ciphertext, ctx->kem->length_ciphertext);
+    print_hex("SS (enc)", ctx->shared_secret_e, ctx->kem->length_shared_secret);
+}
+
+static inline void exec_decaps(kem_context_t *ctx)
+{
+    OQS_STATUS rc = OQS_KEM_decaps(ctx->kem, ctx->shared_secret_d, ctx->ciphertext, ctx->secret_key);
+    __ASSERT(rc == OQS_SUCCESS, "OQS_KEM_decaps failed");
+    print_hex("SS (dec)", ctx->shared_secret_d, ctx->kem->length_shared_secret);
 }
 
 
