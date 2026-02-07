@@ -167,7 +167,16 @@ static void exec_verify(ecdsa_ctx_t *ctx)
 
 /* --- REPORTING FUNCTIONS --- */
 
-void print_memory_results(void)
+static void print_hex(const char *label, const uint8_t *buf, size_t len)
+{
+    printk("%s (%zu bytes): ", label, len);
+    for (size_t i = 0; i < len; i++) {
+        printk("%02X", buf[i]);
+    }
+    printk("\n");
+}
+
+static void print_memory_results(void)
 {
     size_t unused;
     struct k_thread *target_thread = k_current_get();
