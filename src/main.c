@@ -74,16 +74,6 @@ typedef struct {
 static benchmark_results_t global_results;
 
 
-void print_hex(const char *label, const uint8_t *buf, size_t len)
-{
-    printk("%s (%zu bytes): ", label, len);
-    for (size_t i = 0; i < len; i++) {
-        printk("%02X", buf[i]);
-    }
-    printk("\n");
-}
-
-
 /* --- MACROS --- */
 
 #define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)   \
@@ -130,55 +120,18 @@ static inline int kdf_sha256(const uint8_t *in, size_t in_len, uint8_t *out) {
 }
 
 
-/* --- KEM WRAPPER FUNCTIONS --- */
-
-static void exec_keygen(ecdh_ctx_t *ctx) {
-    if (ctx->sk_static != PSA_KEY_ID_NULL) {
-        psa_status_t st = psa_destroy_key(ctx->sk_static);
-        __ASSERT(st == PSA_SUCCESS, "psa_destroy_key failed");
-        ctx->sk_static = PSA_KEY_ID_NULL;
-    }
-    int ret = create_ecdh_keypair(&ctx->sk_static);
-    __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
-    psa_status_t st = psa_export_public_key(ctx->sk_static, ctx->public_key, ECDH_PUB_KEY_LEN, &ctx->pk_len);
-    __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
-    // print_hex("STAT PK", ctx->public_key, ctx->pk_len);
-}
-
-static void exec_encaps(ecdh_ctx_t *ctx) {
-    size_t raw_len;
-    if (ctx->sk_eph != PSA_KEY_ID_NULL) {
-        psa_destroy_key(ctx->sk_eph);
-        ctx->sk_eph = PSA_KEY_ID_NULL;
-    }
-    int ret = create_ecdh_keypair(&ctx->sk_eph);
-    __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
-    psa_status_t st = psa_export_public_key(ctx->sk_eph, ctx->ciphertext, ECDH_PUB_KEY_LEN, &ctx->pk_len);
-    __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
-    // print_hex(" EPH PK", ctx->ciphertext, ctx->pk_len);
-    st = psa_raw_key_agreement(PSA_ALG_ECDH, ctx->sk_eph, ctx->public_key, ctx->pk_len, ctx->raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
-    __ASSERT(st == PSA_SUCCESS, "psa_raw_key_agreement failed");
-    ret = kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_e);
-    __ASSERT(ret == APP_SUCCESS, "kdf_sha256 failed");
-    // print_hex("SS (Encaps)", ctx->shared_secret_e, SHARED_SECRET_LEN);
-}
-
-static void exec_decaps(ecdh_ctx_t *ctx) {
-    size_t raw_len;
-    psa_status_t st = psa_raw_key_agreement(PSA_ALG_ECDH, ctx->sk_static, ctx->ciphertext, ctx->pk_len, ctx->raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
-    __ASSERT(st == PSA_SUCCESS, "psa_raw_key_agreement failed");
-    int ret = kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_d);
-    __ASSERT(ret == APP_SUCCESS, "kdf_sha256 failed");
-    // print_hex("SS (Decaps)", ctx->shared_secret_d, SHARED_SECRET_LEN);
-    st = psa_destroy_key(ctx->sk_eph);
-    __ASSERT(st == PSA_SUCCESS, "psa_destroy_key failed");
-    ctx->sk_eph = PSA_KEY_ID_NULL;
-}
-
-
 /* --- REPORTING FUNCTIONS --- */
 
-void print_memory_results(void)
+static void print_hex(const char *label, const uint8_t *buf, size_t len)
+{
+    printk("%s (%zu bytes): ", label, len);
+    for (size_t i = 0; i < len; i++) {
+        printk("%02X", buf[i]);
+    }
+    printk("\n");
+}
+
+static void print_memory_results(void)
 {
     size_t unused;
     struct k_thread *target_thread = k_current_get();
@@ -206,6 +159,52 @@ static void print_benchmark_results(const char *method_name, const benchmark_res
             res->decaps[i],     timing_cycles_to_ns(res->decaps[i]));
     }
     printf("--- END RESULTS ---\n");
+}
+
+
+/* --- KEM WRAPPER FUNCTIONS --- */
+
+static void exec_keygen(ecdh_ctx_t *ctx) {
+    if (ctx->sk_static != PSA_KEY_ID_NULL) {
+        psa_status_t st = psa_destroy_key(ctx->sk_static);
+        __ASSERT(st == PSA_SUCCESS, "psa_destroy_key failed");
+        ctx->sk_static = PSA_KEY_ID_NULL;
+    }
+    int ret = create_ecdh_keypair(&ctx->sk_static);
+    __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
+    psa_status_t st = psa_export_public_key(ctx->sk_static, ctx->public_key, ECDH_PUB_KEY_LEN, &ctx->pk_len);
+    __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
+    print_hex("STAT PK", ctx->public_key, ctx->pk_len);
+}
+
+static void exec_encaps(ecdh_ctx_t *ctx) {
+    size_t raw_len;
+    if (ctx->sk_eph != PSA_KEY_ID_NULL) {
+        psa_destroy_key(ctx->sk_eph);
+        ctx->sk_eph = PSA_KEY_ID_NULL;
+    }
+    int ret = create_ecdh_keypair(&ctx->sk_eph);
+    __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
+    psa_status_t st = psa_export_public_key(ctx->sk_eph, ctx->ciphertext, ECDH_PUB_KEY_LEN, &ctx->pk_len);
+    __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
+    print_hex(" EPH PK", ctx->ciphertext, ctx->pk_len);
+    st = psa_raw_key_agreement(PSA_ALG_ECDH, ctx->sk_eph, ctx->public_key, ctx->pk_len, ctx->raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
+    __ASSERT(st == PSA_SUCCESS, "psa_raw_key_agreement failed");
+    ret = kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_e);
+    __ASSERT(ret == APP_SUCCESS, "kdf_sha256 failed");
+    print_hex("SS (Encaps)", ctx->shared_secret_e, SHARED_SECRET_LEN);
+}
+
+static void exec_decaps(ecdh_ctx_t *ctx) {
+    size_t raw_len;
+    psa_status_t st = psa_raw_key_agreement(PSA_ALG_ECDH, ctx->sk_static, ctx->ciphertext, ctx->pk_len, ctx->raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
+    __ASSERT(st == PSA_SUCCESS, "psa_raw_key_agreement failed");
+    int ret = kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_d);
+    __ASSERT(ret == APP_SUCCESS, "kdf_sha256 failed");
+    print_hex("SS (Decaps)", ctx->shared_secret_d, SHARED_SECRET_LEN);
+    st = psa_destroy_key(ctx->sk_eph);
+    __ASSERT(st == PSA_SUCCESS, "psa_destroy_key failed");
+    ctx->sk_eph = PSA_KEY_ID_NULL;
 }
 
 
