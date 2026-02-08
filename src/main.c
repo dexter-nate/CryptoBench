@@ -22,21 +22,21 @@
 #define SECURITY_LEVEL 1
 
 #if SECURITY_LEVEL == 1
-    #define ECC_BITS              256 /* P-256: 65 bytes (PK), 32 bytes (SS) */
+    #define ECC_BITS              256 /* P-256: 65 bytes (PK), 32 bytes (H) */
     #define PSA_HASH_ALG          PSA_ALG_SHA_256
     #define ECDSA_PUB_KEY_LEN     65
     #define ECDSA_SIG_LEN         64
     #define HASH_LEN              32
 
 #elif SECURITY_LEVEL == 3
-    #define ECC_BITS              384 /* P-256: 97 bytes (PK), 48 bytes (SS) */
+    #define ECC_BITS              384 /* P-256: 97 bytes (PK), 48 bytes (H) */
     #define PSA_HASH_ALG          PSA_ALG_SHA_384
     #define ECDSA_PUB_KEY_LEN     97
     #define ECDSA_SIG_LEN         96
     #define HASH_LEN              48
 
 #elif SECURITY_LEVEL == 5  /* Not supported on nRF9161 */
-    #define ECC_BITS              521 /* P-256: 133 bytes (PK), 64 bytes (SS) */
+    #define ECC_BITS              521 /* P-256: 133 bytes (PK), 64 bytes (H) */
     #define PSA_HASH_ALG          PSA_ALG_SHA_512
     #define ECDSA_PUB_KEY_LEN     133
     #define ECDSA_SIG_LEN         132
@@ -47,6 +47,7 @@
 #define MESSAGE_LEN 100
 #define APP_SUCCESS 0
 #define APP_ERROR  -1
+#define _PRINT 0
 
 
 /* --- DATA STRUCTURES --- */
@@ -187,7 +188,9 @@ static void exec_keygen(ecdsa_ctx_t *ctx)
     __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
     psa_status_t st = psa_export_public_key(ctx->sk, ctx->public_key, ECDSA_PUB_KEY_LEN, &ctx->pk_len);
     __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
-    // print_hex("PK", ctx->public_key, ctx->pk_len);    
+    if (_PRINT == 1) {
+        print_hex("PK", ctx->public_key, ctx->pk_len);
+    }
     ret = import_pub_key(ctx);
     __ASSERT(ret == APP_SUCCESS, "import_pub_key failed");
 }
@@ -199,7 +202,9 @@ static void exec_sign(ecdsa_ctx_t *ctx)
     __ASSERT(st == PSA_SUCCESS, "psa_hash_compute failed");
     st = psa_sign_hash(ctx->sk, PSA_ALG_ECDSA(PSA_HASH_ALG), ctx->hash, HASH_LEN, ctx->signature, ECDSA_SIG_LEN, &ctx->sig_len);
     __ASSERT(st == PSA_SUCCESS, "psa_sign_hash failed");
-    // print_hex("S", ctx->signature, ctx->sig_len);
+    if (_PRINT == 1) {
+        print_hex("S", ctx->signature, ctx->sig_len);
+    }
 }
 
 static void exec_verify(ecdsa_ctx_t *ctx)
