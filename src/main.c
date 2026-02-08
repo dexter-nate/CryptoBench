@@ -16,10 +16,17 @@
 
 /* --- CONFIGURATION --- */
 
-#define BENCHMARK_ITERATIONS 100
+#define _PRINT 1
+
+#if (_PRINT == 1)
+    #define BENCHMARK_ITERATIONS 3
+#else 
+    #define BENCHMARK_ITERATIONS 100
+#endif
+
 #define BENCHMARK_BATCH_SIZE 1
 
-#define SECURITY_LEVEL 1
+#define SECURITY_LEVEL 3
 
 #if SECURITY_LEVEL == 1
     #define ECC_BITS              256 /* P-256: 65 bytes (PK), 32 bytes (SS) */
@@ -46,7 +53,6 @@
 
 #define APP_SUCCESS 0
 #define APP_ERROR  -1
-#define _PRINT 0
 
 
 /* --- DATA STRUCTURES --- */
@@ -272,7 +278,7 @@ int main(void) {
 
     /* 4. Verification */
     printf("================================================================================\n");
-    printf("Sample computation for ECDH-P%d\n", ECC_BITS);
+    printf("Sample computation for ECKEM-%d\n", ECC_BITS);
     printf("================================================================================\n");
 
     if (memcmp(ctx.shared_secret_e, ctx.shared_secret_d, SHARED_SECRET_LEN) != 0) {
