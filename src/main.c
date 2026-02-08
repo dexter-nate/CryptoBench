@@ -46,6 +46,7 @@
 
 #define APP_SUCCESS 0
 #define APP_ERROR  -1
+#define _PRINT 0
 
 
 /* --- DATA STRUCTURES --- */
@@ -164,7 +165,7 @@ static void print_benchmark_results(const char *method_name, const benchmark_res
 
 /* --- KEM WRAPPER FUNCTIONS --- */
 
-static void exec_keygen(ecdh_ctx_t *ctx) {
+static void exec_keygen(ecdh_ctx_t *ctx, int _print) {
     if (ctx->sk_static != PSA_KEY_ID_NULL) {
         psa_status_t st = psa_destroy_key(ctx->sk_static);
         __ASSERT(st == PSA_SUCCESS, "psa_destroy_key failed");
@@ -174,10 +175,12 @@ static void exec_keygen(ecdh_ctx_t *ctx) {
     __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
     psa_status_t st = psa_export_public_key(ctx->sk_static, ctx->public_key, ECDH_PUB_KEY_LEN, &ctx->pk_len);
     __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
-    // print_hex("STAT PK", ctx->public_key, ctx->pk_len);
+    if (_print == 1) {
+        print_hex("STAT PK", ctx->public_key, ctx->pk_len);
+    }
 }
 
-static void exec_encaps(ecdh_ctx_t *ctx) {
+static void exec_encaps(ecdh_ctx_t *ctx, int _print) {
     size_t raw_len;
     if (ctx->sk_eph != PSA_KEY_ID_NULL) {
         psa_destroy_key(ctx->sk_eph);
@@ -187,21 +190,25 @@ static void exec_encaps(ecdh_ctx_t *ctx) {
     __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
     psa_status_t st = psa_export_public_key(ctx->sk_eph, ctx->ciphertext, ECDH_PUB_KEY_LEN, &ctx->pk_len);
     __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
-    // print_hex(" EPH PK", ctx->ciphertext, ctx->pk_len);
     st = psa_raw_key_agreement(PSA_ALG_ECDH, ctx->sk_eph, ctx->public_key, ctx->pk_len, ctx->raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
     __ASSERT(st == PSA_SUCCESS, "psa_raw_key_agreement failed");
     ret = kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_e);
     __ASSERT(ret == APP_SUCCESS, "kdf_sha256 failed");
-    // print_hex("SS (Encaps)", ctx->shared_secret_e, SHARED_SECRET_LEN);
+    if (_print == 1) {
+        print_hex(" EPH PK", ctx->ciphertext, ctx->pk_len);
+        print_hex("SS (Encaps)", ctx->shared_secret_e, SHARED_SECRET_LEN);
+    }
 }
 
-static void exec_decaps(ecdh_ctx_t *ctx) {
+static void exec_decaps(ecdh_ctx_t *ctx, int _print) {
     size_t raw_len;
     psa_status_t st = psa_raw_key_agreement(PSA_ALG_ECDH, ctx->sk_static, ctx->ciphertext, ctx->pk_len, ctx->raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
     __ASSERT(st == PSA_SUCCESS, "psa_raw_key_agreement failed");
     int ret = kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_d);
     __ASSERT(ret == APP_SUCCESS, "kdf_sha256 failed");
-    // print_hex("SS (Decaps)", ctx->shared_secret_d, SHARED_SECRET_LEN);
+    if (_print == 1) {
+        print_hex("SS (Decaps)", ctx->shared_secret_d, SHARED_SECRET_LEN);
+    }
     st = psa_destroy_key(ctx->sk_eph);
     __ASSERT(st == PSA_SUCCESS, "psa_destroy_key failed");
     ctx->sk_eph = PSA_KEY_ID_NULL;
@@ -231,7 +238,7 @@ int main(void) {
 
     /* 2. Warm-Up (not measured) */
     for (int i = 0; i < 5; i++) {
-        exec_keygen(&ctx); exec_encaps(&ctx); exec_decaps(&ctx);
+        exec_keygen(&ctx, _PRINT); exec_encaps(&ctx, _PRINT); exec_decaps(&ctx, _PRINT);
     }
 
     /* 3. Benchmarks */
@@ -240,25 +247,25 @@ int main(void) {
     // Full Cycle
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
         MEASURE_BATCH_AND_STORE(global_results.full_cycle, i, BENCHMARK_BATCH_SIZE, {
-            exec_keygen(&ctx); exec_encaps(&ctx); exec_decaps(&ctx);
+            exec_keygen(&ctx, _PRINT); exec_encaps(&ctx, _PRINT); exec_decaps(&ctx, _PRINT);
         });
     }
 
     // KeyGen Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.keygen, i, BENCHMARK_BATCH_SIZE, { exec_keygen(&ctx); });
+        MEASURE_BATCH_AND_STORE(global_results.keygen, i, BENCHMARK_BATCH_SIZE, { exec_keygen(&ctx, _PRINT); });
     }
 
     // Encaps Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        exec_keygen(&ctx);
-        MEASURE_BATCH_AND_STORE(global_results.encaps, i, BENCHMARK_BATCH_SIZE, { exec_encaps(&ctx); });
+        exec_keygen(&ctx, _PRINT);
+        MEASURE_BATCH_AND_STORE(global_results.encaps, i, BENCHMARK_BATCH_SIZE, { exec_encaps(&ctx, _PRINT); });
     }
 
     // Decaps Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        exec_keygen(&ctx); exec_encaps(&ctx);
-        MEASURE_BATCH_AND_STORE(global_results.decaps, i, BENCHMARK_BATCH_SIZE, { exec_decaps(&ctx); });
+        exec_keygen(&ctx, _PRINT); exec_encaps(&ctx, _PRINT);
+        MEASURE_BATCH_AND_STORE(global_results.decaps, i, BENCHMARK_BATCH_SIZE, { exec_decaps(&ctx, _PRINT); });
     }
 
     timing_stop();
