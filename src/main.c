@@ -288,7 +288,7 @@ int main(void) {
         printf("shared secrets are equal\n");    
     }
 
-    print_benchmark_results("ECDKEM", &global_results);
+    print_benchmark_results("ECKEM", &global_results);
     print_memory_results();
 
     /* 5. Cleanup */    
