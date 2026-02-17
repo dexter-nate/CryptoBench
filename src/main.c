@@ -16,7 +16,7 @@
 
 /* --- CONFIGURATION --- */
 
-#define _PRINT 1
+#define _PRINT 0
 
 #if (_PRINT == 1)
     #define BENCHMARK_ITERATIONS 3
@@ -26,7 +26,7 @@
 
 #define BENCHMARK_BATCH_SIZE 1
 
-#define SECURITY_LEVEL 3
+#define SECURITY_LEVEL 1
 
 #if SECURITY_LEVEL == 1
     #define ECC_BITS              256 /* P-256: 65 bytes (PK), 32 bytes (H) */
@@ -86,21 +86,12 @@ static benchmark_results_t global_results;
 #define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)   \
     do {                                                                \
         timing_t _start, _end;                                          \
-        unsigned int _key = 0;                                          \
-                                                                        \
-        if (!IS_ENABLED(CONFIG_PSA_CRYPTO_DRIVER_CC3XX)) {              \
-            _key = irq_lock();                                          \
-        }                                                               \
                                                                         \
         _start = timing_counter_get();                                  \
         for (int _i = 0; _i < (batch_size); _i++) {                     \
             code_block;                                                 \
         }                                                               \
         _end = timing_counter_get();                                    \
-                                                                        \
-        if (!IS_ENABLED(CONFIG_PSA_CRYPTO_DRIVER_CC3XX)) {              \
-            irq_unlock(_key);                                           \
-        }                                                               \
                                                                         \
         array[index] = timing_cycles_get(&_start, &_end) / (batch_size);\
     } while (0)
