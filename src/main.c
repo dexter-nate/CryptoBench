@@ -21,7 +21,7 @@
 #if (_PRINT == 1)
     #define BENCHMARK_ITERATIONS 3
 #else 
-    #define BENCHMARK_ITERATIONS 100
+    #define BENCHMARK_ITERATIONS 1000
 #endif
 
 #define BENCHMARK_BATCH_SIZE 1
@@ -86,14 +86,11 @@ static benchmark_results_t global_results;
 #define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)   \
     do {                                                                \
         timing_t _start, _end;                                          \
-                                                                        \
         _start = timing_counter_get();                                  \
         for (int _i = 0; _i < (batch_size); _i++) {                     \
             code_block;                                                 \
         }                                                               \
         _end = timing_counter_get();                                    \
-                                                                        \
-                                                                        \
         array[index] = timing_cycles_get(&_start, &_end) / (batch_size);\
     } while (0)
 
