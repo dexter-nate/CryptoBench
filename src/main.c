@@ -21,7 +21,7 @@
 #if (_PRINT == 1)
     #define BENCHMARK_ITERATIONS 3
 #else 
-    #define BENCHMARK_ITERATIONS 100
+    #define BENCHMARK_ITERATIONS 1000
 #endif
 
 #define BENCHMARK_BATCH_SIZE 1
