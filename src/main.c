@@ -26,7 +26,7 @@
 
 #define BENCHMARK_BATCH_SIZE 1
 
-#define SECURITY_LEVEL 1
+#define SECURITY_LEVEL 3
 
 #if SECURITY_LEVEL == 1
     #define ECC_BITS              256 /* P-256: 65 bytes (PK), 32 bytes (H) */
