@@ -7,7 +7,6 @@
 
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
-#include <zephyr/timing/timing.h>
 
 // PSA Crypto (ECDSA & SHA-256)
 #include <psa/crypto.h>
@@ -16,17 +15,10 @@
 
 /* --- CONFIGURATION --- */
 
-#define _PRINT 0
-
-#if (_PRINT == 1)
-    #define BENCHMARK_ITERATIONS 3
-#else 
-    #define BENCHMARK_ITERATIONS 1000
-#endif
-
-#define BENCHMARK_BATCH_SIZE 1
-
-#define SECURITY_LEVEL 3
+#define BENCHMARK_ITERATIONS 1
+#define SLEEP_MS_INTER_OPS 5000
+#define SLEEP_MS_INTRA_OPS 1000
+#define SECURITY_LEVEL 1
 
 #if SECURITY_LEVEL == 1
     #define ECC_BITS              256 /* P-256: 65 bytes (PK), 32 bytes (H) */
@@ -50,20 +42,12 @@
     #define HASH_LEN              64
 #endif
 
-
 #define MESSAGE_LEN 100
 #define APP_SUCCESS 0
 #define APP_ERROR  -1
 
 
 /* --- DATA STRUCTURES --- */
-
-typedef struct {
-    uint64_t full_cycle[BENCHMARK_ITERATIONS];
-    uint64_t keygen[BENCHMARK_ITERATIONS];
-    uint64_t sign[BENCHMARK_ITERATIONS];
-    uint64_t verify[BENCHMARK_ITERATIONS];
-} benchmark_results_t;
 
 typedef struct {
     psa_key_id_t sk;
@@ -77,22 +61,6 @@ typedef struct {
     size_t pk_len;
     size_t sig_len;
 } ecdsa_ctx_t;
-
-static benchmark_results_t global_results;
-
-
-/* --- MACROS --- */
-
-#define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)   \
-    do {                                                                \
-        timing_t _start, _end;                                          \
-        _start = timing_counter_get();                                  \
-        for (int _i = 0; _i < (batch_size); _i++) {                     \
-            code_block;                                                 \
-        }                                                               \
-        _end = timing_counter_get();                                    \
-        array[index] = timing_cycles_get(&_start, &_end) / (batch_size);\
-    } while (0)
 
 
 /* --- PSA HELPER FUNCTIONS --- */
@@ -134,37 +102,6 @@ static void print_hex(const char *label, const uint8_t *buf, size_t len)
     printk("\n");
 }
 
-static void print_memory_results(void)
-{
-    size_t unused;
-    struct k_thread *target_thread = k_current_get();
-
-    printf("\n--- MEMORY RESULTS ---\n");
-    if (k_thread_stack_space_get(target_thread, &unused) == 0) {
-        size_t stack_total = target_thread->stack_info.size;
-        printf("STACK (main thread): Total: %zu B, Peak: %zu B\n", stack_total, stack_total - unused);
-    }
-    printf("--- END RESULTS ---\n");
-}
-
-static void print_benchmark_results(const char *method_name, const benchmark_results_t *res) {
-    uint32_t freq_mhz = timing_freq_get_mhz();
-    printf("\n--- BENCHMARK RESULTS (%s) ---\n", method_name);
-    printf("Timer_Freq_MHz: %u\n", freq_mhz);
-    printf("Iter;Cycles_Full;NS_Full;Cycles_KeyGen;NS_KeyGen;Cycles_Sign;NS_Sign;Cycles_Verify;NS_Verify\n");
-    
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        printf("%d;%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 "\n",
-            i,
-            res->full_cycle[i], timing_cycles_to_ns(res->full_cycle[i]),
-            res->keygen[i],     timing_cycles_to_ns(res->keygen[i]),
-            res->sign[i],     timing_cycles_to_ns(res->sign[i]),
-            res->verify[i],     timing_cycles_to_ns(res->verify[i]));
-    }
-    printf("--- END RESULTS ---\n");
-}
-
-
 /* --- ECDSA WRAPPER FUNCTIONS --- */
 
 static void exec_keygen(ecdsa_ctx_t *ctx)
@@ -179,15 +116,25 @@ static void exec_keygen(ecdsa_ctx_t *ctx)
         __ASSERT(st == PSA_SUCCESS, "psa_destroy_key failed");
         ctx->pk = PSA_KEY_ID_NULL;
     }
+
+    k_msleep(SLEEP_MS_INTRA_OPS);
+
     int ret = create_ecdsa_keypair(&ctx->sk);
     __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
+
+    k_msleep(SLEEP_MS_INTRA_OPS);
+
     psa_status_t st = psa_export_public_key(ctx->sk, ctx->public_key, ECDSA_PUB_KEY_LEN, &ctx->pk_len);
     __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
-    if (_PRINT == 1) {
-        print_hex("PK", ctx->public_key, ctx->pk_len);
-    }
+
+    k_msleep(SLEEP_MS_INTRA_OPS);
+
+    // print_hex("PK", ctx->public_key, ctx->pk_len);
     ret = import_pub_key(ctx);
     __ASSERT(ret == APP_SUCCESS, "import_pub_key failed");
+
+    k_msleep(SLEEP_MS_INTRA_OPS);
+
 }
 
 static void exec_sign(ecdsa_ctx_t *ctx)
@@ -197,9 +144,8 @@ static void exec_sign(ecdsa_ctx_t *ctx)
     __ASSERT(st == PSA_SUCCESS, "psa_hash_compute failed");
     st = psa_sign_hash(ctx->sk, PSA_ALG_ECDSA(PSA_HASH_ALG), ctx->hash, HASH_LEN, ctx->signature, ECDSA_SIG_LEN, &ctx->sig_len);
     __ASSERT(st == PSA_SUCCESS, "psa_sign_hash failed");
-    if (_PRINT == 1) {
-        print_hex("S", ctx->signature, ctx->sig_len);
-    }
+    // print_hex("S", ctx->signature, ctx->sig_len);
+
 }
 
 static void exec_verify(ecdsa_ctx_t *ctx)
@@ -218,7 +164,6 @@ int main(void)
 
     /* 1. Initialization */
     if (psa_crypto_init() != PSA_SUCCESS) return APP_ERROR;
-    timing_init();
 
     ecdsa_ctx_t ctx = {
         .sk = PSA_KEY_ID_NULL,
@@ -234,57 +179,52 @@ int main(void)
     memset(ctx.message, 0xA5, MESSAGE_LEN);
 
     /* 2. Warm-Up (not measured) */    
+    /*
     for (int i = 0; i < 5; i++) {
         exec_keygen(&ctx); exec_sign(&ctx); exec_verify(&ctx);
     }
+    */
 
     /* 3. Benchmarks */
-    timing_start();
 
-    // Full Cycle
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.full_cycle, i, BENCHMARK_BATCH_SIZE, {
-            exec_keygen(&ctx);
-            exec_sign(&ctx);
-            exec_verify(&ctx);
-        });
-    }
+    k_msleep(SLEEP_MS_INTER_OPS);
 
     // KeyGen Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.keygen, i, BENCHMARK_BATCH_SIZE, {
-            exec_keygen(&ctx);
-        });
+        // gpio_pin_set(gpio_dev, TRIGGER_PIN_KEYGEN, 1);
+        exec_keygen(&ctx);
+        // gpio_pin_set(gpio_dev, TRIGGER_PIN_KEYGEN, 0);
     }
+
+    k_msleep(SLEEP_MS_INTER_OPS);
 
     // Sign Only
+    exec_keygen(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        exec_keygen(&ctx);
-        MEASURE_BATCH_AND_STORE(global_results.sign, i, BENCHMARK_BATCH_SIZE, {
-            exec_sign(&ctx);
-        });
+        // gpio_pin_set(gpio_dev, TRIGGER_PIN_SIGN, 1);
+        exec_sign(&ctx);
+        // gpio_pin_set(gpio_dev, TRIGGER_PIN_SIGN, 0);
     }
+
+    k_msleep(SLEEP_MS_INTER_OPS);
 
     // Verify Only
+    exec_keygen(&ctx);
+    exec_sign(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        exec_keygen(&ctx);
-        exec_sign(&ctx);
-        MEASURE_BATCH_AND_STORE(global_results.verify, i, BENCHMARK_BATCH_SIZE, {
-            exec_verify(&ctx);
-        });
+        // gpio_pin_set(gpio_dev, TRIGGER_PIN_VERIFY, 1);
+        exec_verify(&ctx);
+        // gpio_pin_set(gpio_dev, TRIGGER_PIN_VERIFY, 0);
     }
 
-    timing_stop();
+    k_msleep(SLEEP_MS_INTER_OPS);
 
     /* 4. Verification */
     printf("================================================================================\n");
     printf("Sample computation for ECDSA-%d\n", ECC_BITS);
     printf("================================================================================\n");
 
-    print_benchmark_results("ECDSA", &global_results);
-    print_memory_results();
-
-    /* 5. Cleanup */    
+    /* 5. Cleanup */
     psa_destroy_key(ctx.sk);
     psa_destroy_key(ctx.pk);
 
