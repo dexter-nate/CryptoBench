@@ -117,23 +117,23 @@ static void exec_keygen(ecdsa_ctx_t *ctx)
         ctx->pk = PSA_KEY_ID_NULL;
     }
 
-    k_msleep(SLEEP_MS_INTRA_OPS);
+    // k_msleep(SLEEP_MS_INTRA_OPS);
 
     int ret = create_ecdsa_keypair(&ctx->sk);
     __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
 
-    k_msleep(SLEEP_MS_INTRA_OPS);
+    // k_msleep(SLEEP_MS_INTRA_OPS);
 
     psa_status_t st = psa_export_public_key(ctx->sk, ctx->public_key, ECDSA_PUB_KEY_LEN, &ctx->pk_len);
     __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
 
-    k_msleep(SLEEP_MS_INTRA_OPS);
+    // k_msleep(SLEEP_MS_INTRA_OPS);
 
     // print_hex("PK", ctx->public_key, ctx->pk_len);
     ret = import_pub_key(ctx);
     __ASSERT(ret == APP_SUCCESS, "import_pub_key failed");
 
-    k_msleep(SLEEP_MS_INTRA_OPS);
+    // k_msleep(SLEEP_MS_INTRA_OPS);
 
 }
 
