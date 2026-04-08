@@ -15,15 +15,14 @@
 #endif
 
 #include <zephyr/kernel.h>
-#include <zephyr/timing/timing.h>
 
 #include <oqs/oqs.h>
 
 
 /* --- CONFIGURATION --- */
 
-#define BENCHMARK_ITERATIONS 1000
-#define BENCHMARK_BATCH_SIZE 1
+#define BENCHMARK_ITERATIONS 1
+#define SLEEP_MS_INTER_OPS 5000
 #define MESSAGE_LEN 100
 
 
@@ -51,26 +50,6 @@ typedef struct {
     uint8_t *signature;
     size_t signature_len;
 } sig_context_t;
-
-/* Global Results */
-static benchmark_results_t global_results;
-
-
-/* --- MACROS --- */
-
-#define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)    \
-    do {                                                                 \
-        timing_t _start, _end;                                           \
-        unsigned int _key;                                               \
-        _key = irq_lock();                                               \
-        _start = timing_counter_get();                                   \
-        for (int _i = 0; _i < (batch_size); _i++) {                      \
-            code_block;                                                  \
-        }                                                                \
-        _end = timing_counter_get();                                     \
-        irq_unlock(_key);                                                \
-        array[index] = timing_cycles_get(&_start, &_end) / (batch_size); \
-    } while (0)
 
 
 /* --- MEMORY MANAGEMENT HELPER FUNCTIONS --- */
@@ -129,37 +108,6 @@ static void print_hex(const char *label, const uint8_t *buf, size_t len)
     printk("\n");
 }
 
-static void print_memory_results(void)
-{
-    size_t unused;
-    struct k_thread *target_thread = k_current_get();
-
-    printf("\n--- MEMORY RESULTS ---\n");
-    if (k_thread_stack_space_get(target_thread, &unused) == 0) {
-        size_t stack_total = target_thread->stack_info.size;
-        printf("STACK (main thread): Total: %zu B, Peak: %zu B\n", stack_total, stack_total - unused);
-    }
-    printf("--- END RESULTS ---\n");
-}
-
-static void print_benchmark_results(const char *method, const benchmark_results_t *res) 
-{
-    uint32_t freq = timing_freq_get_mhz();
-
-    printf("\n--- BENCHMARK RESULTS (%s) ---\n", method);
-    printf("Timer_Freq_MHz: %u\n", freq);
-    printf("Iter;Cycles_Full;NS_Full;Cycles_KeyGen;NS_KeyGen;Cycles_Sign;NS_Sign;Cycles_Verify;NS_Verify\n");
-
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        printf("%d;%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 "\n",
-            i,
-            res->full_cycle[i], timing_cycles_to_ns(res->full_cycle[i]),
-            res->keygen[i],     timing_cycles_to_ns(res->keygen[i]),
-            res->sign[i],       timing_cycles_to_ns(res->sign[i]),
-            res->verify[i],     timing_cycles_to_ns(res->verify[i]));
-    }
-}
-
 
 /* --- SIGN WRAPPER FUNCTIONS --- */
 
@@ -215,51 +163,41 @@ static OQS_STATUS sig_test_correctness(const char *method_name)
     OQS_randombytes(ctx.message, MESSAGE_LEN);
 
     /* 2. Warm-Up (not measured) */
+    /*
     for (int i = 0; i < 5; i++) {
         exec_keygen(&ctx);
         exec_sign(&ctx);
         exec_verify(&ctx);
     }
+    */
 
     /* 3. Benchmarks */
-    timing_start();
 
-    // Full Cycle
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.full_cycle, i, 1, {
-            exec_keygen(&ctx);
-            exec_sign(&ctx);
-            exec_verify(&ctx);
-        });
-    }
+    k_msleep(SLEEP_MS_INTER_OPS);
 
     // KeyGen Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.keygen, i, 1, {
-            exec_keygen(&ctx);
-        });
+        exec_keygen(&ctx);
     }
+
+    k_msleep(SLEEP_MS_INTER_OPS);
 
     // Sign Only
+    exec_keygen(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        // Prepare state
-        exec_keygen(&ctx);
-        MEASURE_BATCH_AND_STORE(global_results.sign, i, 1, {
-            exec_sign(&ctx);
-        });
+        exec_sign(&ctx);
     }
+
+    k_msleep(SLEEP_MS_INTER_OPS);
 
     // Verify Only
+    exec_keygen(&ctx);
+    exec_sign(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        // Prepare state
-        exec_keygen(&ctx);
-        exec_sign(&ctx);
-        MEASURE_BATCH_AND_STORE(global_results.verify, i, 1, {
-            exec_verify(&ctx);
-        });
+        exec_verify(&ctx);
     }
 
-    timing_stop();
+    k_msleep(SLEEP_MS_INTER_OPS);
 
     /* 4. Verification */
     printf("================================================================================\n");
@@ -297,10 +235,6 @@ static OQS_STATUS sig_test_correctness(const char *method_name)
         goto err;
     }
 
-    /* 5. Reporting */
-    print_benchmark_results(method_name, &global_results);
-    print_memory_results();
-
     ret = OQS_SUCCESS;
     goto cleanup;
 
@@ -308,7 +242,7 @@ err:
 	ret = OQS_ERROR;
 
 cleanup:
-    /* 6. Safe Cleanup */
+    /* 5. Safe Cleanup */
     if (ctx.sig) {
         free_safe_secure(ctx.secret_key, ctx.sig->length_secret_key);
         free_safe(ctx.public_key);
@@ -327,7 +261,6 @@ int main(void) {
 
     OQS_init();
     OQS_randombytes_custom_algorithm(zephyr_randombytes);
-    timing_init();
 
     static const char *SIGS[] = {OQS_SIG_alg_ml_dsa_44};
 
