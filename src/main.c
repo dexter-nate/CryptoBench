@@ -33,14 +33,6 @@ typedef struct {
     uint8_t val[31];
 } magic_t;
 
-/* Timing Results Struct (Temporal Benchmark) */
-typedef struct {
-    uint64_t full_cycle[BENCHMARK_ITERATIONS];
-    uint64_t keygen[BENCHMARK_ITERATIONS];
-    uint64_t sign[BENCHMARK_ITERATIONS];
-    uint64_t verify[BENCHMARK_ITERATIONS];
-} benchmark_results_t;
-
 /* SIGN Struct */
 typedef struct {
     OQS_SIG *sig;
