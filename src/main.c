@@ -258,17 +258,17 @@ int main(void)
     }
 
     // Sign Only
+    exec_keygen(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        exec_keygen(&ctx);
         MEASURE_BATCH_AND_STORE(global_results.sign, i, BENCHMARK_BATCH_SIZE, {
             exec_sign(&ctx);
         });
     }
 
     // Verify Only
+    exec_keygen(&ctx);
+    exec_sign(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        exec_keygen(&ctx);
-        exec_sign(&ctx);
         MEASURE_BATCH_AND_STORE(global_results.verify, i, BENCHMARK_BATCH_SIZE, {
             exec_verify(&ctx);
         });
