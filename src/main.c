@@ -16,14 +16,7 @@
 
 /* --- CONFIGURATION --- */
 
-#define _PRINT 0
-
-#if (_PRINT == 1)
-    #define BENCHMARK_ITERATIONS 3
-#else 
-    #define BENCHMARK_ITERATIONS 1000
-#endif
-
+#define BENCHMARK_ITERATIONS 1000
 #define BENCHMARK_BATCH_SIZE 1
 
 #define SECURITY_LEVEL 1
@@ -170,9 +163,7 @@ static void exec_keygen(ecdh_ctx_t *ctx) {
     __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
     psa_status_t st = psa_export_public_key(ctx->sk_static, ctx->public_key, ECDH_PUB_KEY_LEN, &ctx->pk_len);
     __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
-    if (_PRINT == 1) {
-        print_hex("STAT PK", ctx->public_key, ctx->pk_len);
-    }
+    // print_hex("STAT PK", ctx->public_key, ctx->pk_len);
 }
 
 static void exec_encaps(ecdh_ctx_t *ctx) {
@@ -189,10 +180,8 @@ static void exec_encaps(ecdh_ctx_t *ctx) {
     __ASSERT(st == PSA_SUCCESS, "psa_raw_key_agreement failed");
     ret = kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_e);
     __ASSERT(ret == APP_SUCCESS, "kdf_sha256 failed");
-    if (_PRINT == 1) {
-        print_hex(" EPH PK", ctx->ciphertext, ctx->pk_len);
-        print_hex("SS (Encaps)", ctx->shared_secret_e, SHARED_SECRET_LEN);
-    }
+    // print_hex(" EPH PK", ctx->ciphertext, ctx->pk_len);
+    // print_hex("SS (Encaps)", ctx->shared_secret_e, SHARED_SECRET_LEN);
 }
 
 static void exec_decaps(ecdh_ctx_t *ctx) {
@@ -201,9 +190,7 @@ static void exec_decaps(ecdh_ctx_t *ctx) {
     __ASSERT(st == PSA_SUCCESS, "psa_raw_key_agreement failed");
     int ret = kdf_sha256(ctx->raw_buf, raw_len, ctx->shared_secret_d);
     __ASSERT(ret == APP_SUCCESS, "kdf_sha256 failed");
-    if (_PRINT == 1) {
-        print_hex("SS (Decaps)", ctx->shared_secret_d, SHARED_SECRET_LEN);
-    }
+    // print_hex("SS (Decaps)", ctx->shared_secret_d, SHARED_SECRET_LEN);
     st = psa_destroy_key(ctx->sk_eph);
     __ASSERT(st == PSA_SUCCESS, "psa_destroy_key failed");
     ctx->sk_eph = PSA_KEY_ID_NULL;
