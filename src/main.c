@@ -245,19 +245,17 @@ static OQS_STATUS kem_test_correctness(const char *method_name)
     }
 
     // Encaps Only
+    exec_keygen(&ctx); 
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        // Prepare state
-        exec_keygen(&ctx); 
         MEASURE_BATCH_AND_STORE(global_results.encaps, i, BENCHMARK_BATCH_SIZE, {
             exec_encaps(&ctx);
         });
     }
 
     // Decaps Only
+    exec_keygen(&ctx);
+    exec_encaps(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        // Prepare state
-        exec_keygen(&ctx);
-        exec_encaps(&ctx);
         MEASURE_BATCH_AND_STORE(global_results.decaps, i, BENCHMARK_BATCH_SIZE, {
             exec_decaps(&ctx);
         });
