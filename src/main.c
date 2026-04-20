@@ -61,14 +61,11 @@ static benchmark_results_t global_results;
 #define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)    \
     do {                                                                 \
         timing_t _start, _end;                                           \
-        unsigned int _key;                                               \
-        _key = irq_lock();                                               \
         _start = timing_counter_get();                                   \
         for (int _i = 0; _i < (batch_size); _i++) {                      \
             code_block;                                                  \
         }                                                                \
         _end = timing_counter_get();                                     \
-        irq_unlock(_key);                                                \
         array[index] = timing_cycles_get(&_start, &_end) / (batch_size); \
     } while (0)
 
@@ -241,19 +238,17 @@ static OQS_STATUS sig_test_correctness(const char *method_name)
     }
 
     // Sign Only
+    exec_keygen(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        // Prepare state
-        exec_keygen(&ctx);
         MEASURE_BATCH_AND_STORE(global_results.sign, i, 1, {
             exec_sign(&ctx);
         });
     }
 
     // Verify Only
+    exec_keygen(&ctx);
+    exec_sign(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        // Prepare state
-        exec_keygen(&ctx);
-        exec_sign(&ctx);
         MEASURE_BATCH_AND_STORE(global_results.verify, i, 1, {
             exec_verify(&ctx);
         });
