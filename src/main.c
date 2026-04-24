@@ -9,7 +9,7 @@
 #include <zephyr/sys/util.h>
 #include <zephyr/timing/timing.h>
 
-// PSA Crypto (ECDH & SHA-256)
+// PSA Crypto (ECKEM)
 #include <psa/crypto.h>
 #include <psa/crypto_extra.h>
 
@@ -188,7 +188,7 @@ static void exec_encaps(ecdh_ctx_t *ctx)
     __ASSERT(st == PSA_SUCCESS, "psa_raw_key_agreement(encaps) failed");
     ret = kdf_sha(ctx->raw_buf, raw_len, ctx->shared_secret_e);
     __ASSERT(ret == APP_SUCCESS, "kdf(encaps) failed");
-    // print_hex(" EPH PK", ctx->ciphertext, ctx->pk_len);
+    // print_hex("EPH PK", ctx->ciphertext, ctx->pk_len);
     // print_hex("SS (Encaps)", ctx->shared_secret_e, SHARED_SECRET_LEN);
 }
 
