@@ -22,8 +22,10 @@
 
 /* --- CONFIGURATION --- */
 
-#define BENCHMARK_ITERATIONS 1000
-#define BENCHMARK_BATCH_SIZE 1
+#define BENCHMARK_ITERATIONS    1000
+#define BENCHMARK_BATCH_SIZE    1
+#define WARMUP_ITERATIONS       50
+
 #define MESSAGE_LEN 100
 
 
@@ -212,7 +214,7 @@ static OQS_STATUS sig_test_correctness(const char *method_name)
     OQS_randombytes(ctx.message, MESSAGE_LEN);
 
     /* 2. Warm-Up (not measured) */
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < WARMUP_ITERATIONS; i++) {
         exec_keygen(&ctx);
         exec_sign(&ctx);
         exec_verify(&ctx);
