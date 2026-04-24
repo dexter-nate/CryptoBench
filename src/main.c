@@ -22,8 +22,9 @@
 
 /* --- CONFIGURATION --- */
 
-#define BENCHMARK_ITERATIONS 1000
-#define BENCHMARK_BATCH_SIZE 1
+#define BENCHMARK_ITERATIONS    1000
+#define BENCHMARK_BATCH_SIZE    1
+#define WARMUP_ITERATIONS       50    
 
 
 /* --- DATA STRUCTURES --- */
@@ -219,7 +220,7 @@ static OQS_STATUS kem_test_correctness(const char *method_name)
     }
 
     /* 2. Warm-Up (not measured) */
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < WARMUP_ITERATIONS; i++) {
         exec_keygen(&ctx);
         exec_encaps(&ctx);
         exec_decaps(&ctx);
