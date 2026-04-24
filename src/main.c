@@ -9,7 +9,7 @@
 #include <zephyr/sys/util.h>
 #include <zephyr/timing/timing.h>
 
-// PSA Crypto (ECDSA & SHA-256)
+// PSA Crypto (ECDSA)
 #include <psa/crypto.h>
 #include <psa/crypto_extra.h>
 
@@ -274,6 +274,7 @@ int main(void)
             }
         });
     }
+    safe_destroy_pair(&ctx);
 
     // Sign Only
     exec_keygen(&ctx);
@@ -283,8 +284,11 @@ int main(void)
             exec_sign(&ctx);
         });
     }
+    safe_destroy_pair(&ctx);
+
 
     // Verify Only
+    exec_keygen(&ctx);
     exec_sign(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
         MEASURE_BATCH_AND_STORE(global_results.verify, i,
