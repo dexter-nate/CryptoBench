@@ -266,7 +266,7 @@ static OQS_STATUS kem_test_correctness(const char *method_name)
     printf("Sample computation for %s\n", ctx.kem->method_name);
     printf("================================================================================\n");
 
-    // Logic Check
+    // Positive Test
     if (memcmp(ctx.shared_secret_e, ctx.shared_secret_d, ctx.kem->length_shared_secret) != 0) {
         fprintf(stderr, "ERROR: shared secrets do not match\n");
         goto err;
