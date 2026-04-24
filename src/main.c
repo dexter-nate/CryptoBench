@@ -44,7 +44,7 @@ typedef struct {
     uint64_t verify[BENCHMARK_ITERATIONS];
 } benchmark_results_t;
 
-/* SIGN Struct */
+/* SIG Struct */
 typedef struct {
     OQS_SIG *sig;
     uint8_t *public_key;
@@ -160,14 +160,12 @@ static void print_benchmark_results(const char *method, const benchmark_results_
 }
 
 
-/* --- SIGN WRAPPER FUNCTIONS --- */
+/* --- SIG WRAPPER FUNCTIONS --- */
 
-/* OQS Call Wrapper and Return Value Check (iff CONFIG_ASSERT=y) */
 static inline void exec_keygen(sig_context_t *ctx) {
     OQS_STATUS rc = OQS_SIG_keypair(ctx->sig, ctx->public_key, ctx->secret_key);
     __ASSERT(rc == OQS_SUCCESS, "OQS_SIG_keypair failed");
     // print_hex("PK", ctx->public_key, ctx->sig->length_public_key);
-    // print_hex("SK", ctx->secret_key, ctx->sig->length_secret_key);
 }
 
 static inline void exec_sign(sig_context_t *ctx) {
@@ -266,18 +264,16 @@ static OQS_STATUS sig_test_correctness(const char *method_name)
     // Negative Test (Invalid Signature)
     uint8_t *original_sig_backup = malloc(ctx.signature_len);
     if (original_sig_backup) {
-        memcpy(original_sig_backup, ctx.signature, ctx.signature_len); // Backup Valid Sign
-        OQS_randombytes(ctx.signature, ctx.signature_len); // Corrupt Valid Sign
+        memcpy(original_sig_backup, ctx.signature, ctx.signature_len); // Backup Valid S
+        OQS_randombytes(ctx.signature, ctx.signature_len); // Corrupt Valid S
 
         OQS_STATUS rc = OQS_SIG_verify(ctx.sig, ctx.message, MESSAGE_LEN, ctx.signature, ctx.signature_len, ctx.public_key);
-
-        // If Verify succeeds, that's BAD.
         if (rc == OQS_SUCCESS) {
             fprintf(stderr, "ERROR: OQS_SIG_verify succeeded on wrong input\n");
             free(original_sig_backup);
             goto err;
         }
-        // Restore Valid Sign for Memory Checks
+        // Restore Valid Signature for Memory Checks
         memcpy(ctx.signature, original_sig_backup, ctx.signature_len);
         free(original_sig_backup);
     }
