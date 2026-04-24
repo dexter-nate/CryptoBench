@@ -163,7 +163,6 @@ static void print_benchmark_results(const char *method_name, const benchmark_res
 
 /* --- KEM WRAPPER FUNCTIONS --- */
 
-/* OQS Call Wrapper and Return Value Check (iff CONFIG_ASSERT=y) */
 static inline void exec_keygen(kem_context_t *ctx)
 {
     OQS_STATUS rc = OQS_KEM_keypair(ctx->kem, ctx->public_key, ctx->secret_key);
