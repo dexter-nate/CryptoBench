@@ -168,7 +168,6 @@ static inline void exec_keygen(kem_context_t *ctx)
     OQS_STATUS rc = OQS_KEM_keypair(ctx->kem, ctx->public_key, ctx->secret_key);
     __ASSERT(rc == OQS_SUCCESS, "OQS_KEM_keypair failed");
     // print_hex("PK", ctx->public_key, ctx->kem->length_public_key);
-    // print_hex("SK", ctx->secret_key, ctx->kem->length_secret_key);
 }
 
 static inline void exec_encaps(kem_context_t *ctx)
@@ -176,14 +175,14 @@ static inline void exec_encaps(kem_context_t *ctx)
     OQS_STATUS rc = OQS_KEM_encaps(ctx->kem, ctx->ciphertext, ctx->shared_secret_e, ctx->public_key);
     __ASSERT(rc == OQS_SUCCESS, "OQS_KEM_encaps failed");
     // print_hex("CT", ctx->ciphertext, ctx->kem->length_ciphertext);
-    // print_hex("SS (enc)", ctx->shared_secret_e, ctx->kem->length_shared_secret);
+    // print_hex("SS (Encaps)", ctx->shared_secret_e, ctx->kem->length_shared_secret);
 }
 
 static inline void exec_decaps(kem_context_t *ctx)
 {
     OQS_STATUS rc = OQS_KEM_decaps(ctx->kem, ctx->shared_secret_d, ctx->ciphertext, ctx->secret_key);
     __ASSERT(rc == OQS_SUCCESS, "OQS_KEM_decaps failed");
-    // print_hex("SS (dec)", ctx->shared_secret_d, ctx->kem->length_shared_secret);
+    // print_hex("SS (Decaps)", ctx->shared_secret_d, ctx->kem->length_shared_secret);
 }
 
 
@@ -212,8 +211,7 @@ static OQS_STATUS kem_test_correctness(const char *method_name)
     ctx.shared_secret_e = alloc_safe(ctx.kem->length_shared_secret, &magic);
     ctx.shared_secret_d = alloc_safe(ctx.kem->length_shared_secret, &magic);
 
-    if (!ctx.public_key || !ctx.secret_key || !ctx.ciphertext || 
-        !ctx.shared_secret_e || !ctx.shared_secret_d) {
+    if (!ctx.public_key || !ctx.secret_key || !ctx.ciphertext || !ctx.shared_secret_e || !ctx.shared_secret_d) {
         fprintf(stderr, "ERROR: malloc failed\n");
         goto err;
     }
@@ -270,10 +268,8 @@ static OQS_STATUS kem_test_correctness(const char *method_name)
 
     // Logic Check
     if (memcmp(ctx.shared_secret_e, ctx.shared_secret_d, ctx.kem->length_shared_secret) != 0) {
-        fprintf(stderr, "ERROR: shared secrets are not equal\n");
+        fprintf(stderr, "ERROR: shared secrets do not match\n");
         goto err;
-    } else {
-        printf("shared secrets are equal\n");
     }
 
     // Negative Test (Invalid CipherText)
@@ -283,7 +279,6 @@ static OQS_STATUS kem_test_correctness(const char *method_name)
         OQS_randombytes(ctx.ciphertext, ctx.kem->length_ciphertext); // Corrupt Valid CT
         
         OQS_STATUS rc = OQS_KEM_decaps(ctx.kem, ctx.shared_secret_d, ctx.ciphertext, ctx.secret_key);
-        // If Decaps succeeds AND Secrets still match, that's BAD.
         if (rc == OQS_SUCCESS && memcmp(ctx.shared_secret_e, ctx.shared_secret_d, ctx.kem->length_shared_secret) == 0) {
             fprintf(stderr, "ERROR: OQS_KEM_decaps succeeded on wrong input\n");
             free(original_ct_backup);
