@@ -89,6 +89,7 @@ static benchmark_results_t global_results;
 
 
 /* --- PSA HELPER FUNCTIONS --- */
+
 static int create_ecdsa_keypair(psa_key_id_t *key_id)
 {
     psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
