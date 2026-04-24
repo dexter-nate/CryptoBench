@@ -18,7 +18,7 @@
 
 #define BENCHMARK_ITERATIONS  1000
 #define BENCHMARK_BATCH_SIZE  1
-#define WARMUP_ITERATIONS     5
+#define WARMUP_ITERATIONS     50
 
 #define MESSAGE_LEN  100
 
@@ -285,7 +285,6 @@ int main(void)
         });
     }
     safe_destroy_pair(&ctx);
-
 
     // Verify Only
     exec_keygen(&ctx);
