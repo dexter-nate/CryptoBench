@@ -18,7 +18,7 @@
 
 #define BENCHMARK_ITERATIONS  1000
 #define BENCHMARK_BATCH_SIZE  1
-#define WARMUP_ITERATIONS     5
+#define WARMUP_ITERATIONS     50
 
 #define SECURITY_LEVEL 1
 
@@ -118,6 +118,11 @@ static inline void safe_destroy(psa_key_id_t *id)
     }
 }
 
+static inline void safe_destroy_pair(ecdh_ctx_t *ctx)
+{
+    safe_destroy(&ctx->sk_static);
+    safe_destroy(&ctx->sk_eph);
+}
 
 /* --- REPORTING FUNCTIONS --- */
 
@@ -231,22 +236,19 @@ int main(void)
     /* 2. Warm-Up (not measured) */
     for (int i = 0; i < WARMUP_ITERATIONS; i++) {
         /* full cycle with lifecycle outside timing */
-        safe_destroy(&ctx.sk_static);
-        safe_destroy(&ctx.sk_eph);
+        safe_destroy_pair(&ctx);
         exec_keygen(&ctx);
         exec_encaps(&ctx);
         exec_decaps(&ctx);
     }
-    safe_destroy(&ctx.sk_static);
-    safe_destroy(&ctx.sk_eph);
+    safe_destroy_pair(&ctx);
 
     /* 3. Benchmarks */
     timing_start();
 
     // Full Cycle
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        safe_destroy(&ctx.sk_static);
-        safe_destroy(&ctx.sk_eph);
+        safe_destroy_pair(&ctx);
 
         MEASURE_BATCH_AND_STORE(global_results.full_cycle, i,
                                 BENCHMARK_BATCH_SIZE, {
@@ -255,13 +257,11 @@ int main(void)
             exec_decaps(&ctx);
             /* Destroy keys inside batch only when batch_size > 1 */
             if (_i < (BENCHMARK_BATCH_SIZE) - 1) {
-                safe_destroy(&ctx.sk_static);
-                safe_destroy(&ctx.sk_eph);
+                safe_destroy_pair(&ctx);
             }
         });
     }
-    safe_destroy(&ctx.sk_static);
-    safe_destroy(&ctx.sk_eph);
+    safe_destroy_pair(&ctx);
 
     // KeyGen Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
@@ -276,9 +276,9 @@ int main(void)
         });
     }
     safe_destroy(&ctx.sk_static);
-    exec_keygen(&ctx);
 
     // Encaps Only
+    exec_keygen(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
         safe_destroy(&ctx.sk_eph);
 
@@ -290,12 +290,11 @@ int main(void)
             }
         });
     }
-    safe_destroy(&ctx.sk_static);
-    safe_destroy(&ctx.sk_eph);
-    exec_keygen(&ctx);   
-    exec_encaps(&ctx);
+    safe_destroy_pair(&ctx);
 
     // Decaps Only
+    exec_keygen(&ctx);   
+    exec_encaps(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
         MEASURE_BATCH_AND_STORE(global_results.decaps, i,
                                 BENCHMARK_BATCH_SIZE, {
@@ -314,8 +313,6 @@ int main(void)
     if (memcmp(ctx.shared_secret_e, ctx.shared_secret_d, SHARED_SECRET_LEN) != 0) {
         fprintf(stderr, "ERROR: shared secrets do not match\n");
         return APP_ERROR;
-    } else {
-        printf("shared secrets are equal\n");
     }
 
     // Negative Test (Invalid CipherText)    
@@ -323,8 +320,9 @@ int main(void)
     memcpy(corrupted_ct, ctx.ciphertext, ECDH_PUB_KEY_LEN);
     corrupted_ct[ECDH_PUB_KEY_LEN / 2] ^= 0xFF;  /* corrupt mid-point */
     size_t raw_len;
-    psa_status_t st = psa_raw_key_agreement(PSA_ALG_ECDH, ctx.sk_static, corrupted_ct, ECDH_PUB_KEY_LEN, ctx.raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
-    if (st == PSA_SUCCESS) {
+    
+    psa_status_t nst = psa_raw_key_agreement(PSA_ALG_ECDH, ctx.sk_static, corrupted_ct, ECDH_PUB_KEY_LEN, ctx.raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
+    if (nst == PSA_SUCCESS) {
         uint8_t bad_ss[SHARED_SECRET_LEN];
         kdf_sha(ctx.raw_buf, raw_len, bad_ss);
         if (memcmp(bad_ss, ctx.shared_secret_e, SHARED_SECRET_LEN) == 0) {
@@ -338,8 +336,7 @@ int main(void)
     print_memory_results();
 
     /* 6. Safe Cleanup */
-    safe_destroy(&ctx.sk_static);
-    safe_destroy(&ctx.sk_eph);
+    safe_destroy_pair(&ctx);
 
     free(ctx.public_key);
     free(ctx.ciphertext);
