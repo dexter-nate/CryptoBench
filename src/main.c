@@ -190,7 +190,7 @@ static void exec_sign(ecdsa_ctx_t *ctx)
 {
     psa_status_t st = psa_sign_message(ctx->sk, PSA_ALG_ECDSA(PSA_HASH_ALG), ctx->message, MESSAGE_LEN, ctx->signature, ECDSA_SIG_LEN, &ctx->sig_len);
     __ASSERT(st == PSA_SUCCESS, "psa_sign_message failed");
-    // print_hex("S", ctx->signature, ctx->sig_len);
+    print_hex("S", ctx->signature, ctx->sig_len);
 }
 
 
