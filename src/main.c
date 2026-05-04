@@ -15,16 +15,15 @@
 #endif
 
 #include <zephyr/kernel.h>
-#include <zephyr/timing/timing.h>
 
 #include <oqs/oqs.h>
 
 
 /* --- CONFIGURATION --- */
 
-#define BENCHMARK_ITERATIONS    1000
-#define BENCHMARK_BATCH_SIZE    1
-#define WARMUP_ITERATIONS       50    
+#define BENCHMARK_ITERATIONS  1
+#define SLEEP_MS_INTER_OPS 5000
+#define WARMUP_ITERATIONS  50   
 
 
 /* --- DATA STRUCTURES --- */
@@ -33,14 +32,6 @@
 typedef struct {
     uint8_t val[31];
 } magic_t;
-
-/* Timing Results Struct (Temporal Benchmark) */
-typedef struct {
-    uint64_t full_cycle[BENCHMARK_ITERATIONS];
-    uint64_t keygen[BENCHMARK_ITERATIONS];
-    uint64_t encaps[BENCHMARK_ITERATIONS];
-    uint64_t decaps[BENCHMARK_ITERATIONS];
-} benchmark_results_t;
 
 /* KEM Struct */
 typedef struct {
@@ -51,23 +42,6 @@ typedef struct {
     uint8_t *shared_secret_e;
     uint8_t *shared_secret_d;
 } kem_context_t;
-
-/* Global Results */
-static benchmark_results_t global_results;
-
-
-/* --- MACROS --- */
-
-#define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)   \
-    do {                                                                \
-        timing_t _start, _end;                                          \
-        _start = timing_counter_get();                                  \
-        for (int _i = 0; _i < (batch_size); _i++) {                     \
-            code_block;                                                 \
-        }                                                               \
-        _end = timing_counter_get();                                    \
-        array[index] = timing_cycles_get(&_start, &_end) / (batch_size);\
-    } while (0)
 
 
 /* --- MEMORY MANAGEMENT HELPER FUNCTIONS --- */
@@ -127,37 +101,6 @@ static void print_hex(const char *label, const uint8_t *buf, size_t len)
         printk("%02X", buf[i]);
     }
     printk("\n");
-}
-
-static void print_memory_results(void)
-{
-    size_t unused;
-    struct k_thread *target_thread = k_current_get();
-
-    printf("\n--- MEMORY RESULTS ---\n");
-    if (k_thread_stack_space_get(target_thread, &unused) == 0) {
-        size_t stack_total = target_thread->stack_info.size;
-        printf("STACK (main thread): Total: %zu B, Peak: %zu B\n", stack_total, stack_total - unused);
-    }
-    printf("--- END RESULTS ---\n");
-}
-
-static void print_benchmark_results(const char *method_name, const benchmark_results_t *res)
-{
-    uint32_t freq_mhz = timing_freq_get_mhz();
-    printf("\n--- BENCHMARK RESULTS (%s) ---\n", method_name);
-    printf("Timer_Freq_MHz: %u\n", freq_mhz);
-    printf("Iter;Cycles_Full;NS_Full;Cycles_KeyGen;NS_KeyGen;Cycles_Encaps;NS_Encaps;Cycles_Decaps;NS_Decaps\n");
-
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        printf("%d;%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 ";%" PRIu64 "\n",
-            i,
-            res->full_cycle[i], timing_cycles_to_ns(res->full_cycle[i]),
-            res->keygen[i],     timing_cycles_to_ns(res->keygen[i]),
-            res->encaps[i],     timing_cycles_to_ns(res->encaps[i]),
-            res->decaps[i],     timing_cycles_to_ns(res->decaps[i]));
-    }
-    printf("--- END RESULTS ---\n");
 }
 
 
@@ -224,43 +167,31 @@ static OQS_STATUS kem_test_correctness(const char *method_name)
     }
 
     /* 3. Benchmarks */
-    timing_start();
+
+    k_msleep(SLEEP_MS_INTER_OPS*1);
 
     // Full Cycle
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.full_cycle, i, BENCHMARK_BATCH_SIZE, {
-            exec_keygen(&ctx);
-            exec_encaps(&ctx);
-            exec_decaps(&ctx);
-        });
-    }
-
-    // KeyGen Only
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.keygen, i, BENCHMARK_BATCH_SIZE, {
-            exec_keygen(&ctx);
-        });
-    }
-
-    // Encaps Only
-    exec_keygen(&ctx); 
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.encaps, i, BENCHMARK_BATCH_SIZE, {
-            exec_encaps(&ctx);
-        });
-    }
-
-    // Decaps Only
     exec_keygen(&ctx);
     exec_encaps(&ctx);
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.decaps, i, BENCHMARK_BATCH_SIZE, {
-            exec_decaps(&ctx);
-        });
-    }
+    exec_decaps(&ctx);
 
-    timing_stop();
+    k_msleep(SLEEP_MS_INTER_OPS*2);
 
+    // KeyGen Only
+    exec_keygen(&ctx);
+
+    k_msleep(SLEEP_MS_INTER_OPS*3);
+
+    // Encaps Only
+    exec_encaps(&ctx);
+
+    k_msleep(SLEEP_MS_INTER_OPS*4);
+
+    // Decaps Only
+    exec_decaps(&ctx);
+        
+    k_msleep(SLEEP_MS_INTER_OPS*5);
+   
     /* 4. Verification */
     printf("================================================================================\n");
     printf("Sample computation for %s\n", ctx.kem->method_name);
@@ -302,10 +233,6 @@ static OQS_STATUS kem_test_correctness(const char *method_name)
         goto err;
     }
 
-    /* 5. Reporting */
-    print_benchmark_results(method_name, &global_results);
-    print_memory_results();
-
     ret = OQS_SUCCESS;
 	goto cleanup;
 
@@ -313,7 +240,7 @@ err:
 	ret = OQS_ERROR;
 
 cleanup:
-    /* 6. Safe Cleanup */
+    /* 5. Safe Cleanup */
     if (ctx.kem) {
         free_safe_secure(ctx.secret_key, ctx.kem->length_secret_key);
         free_safe_secure(ctx.shared_secret_e, ctx.kem->length_shared_secret);
