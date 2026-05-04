@@ -128,20 +128,6 @@ static int import_pub_key(ecdsa_ctx_t *ctx)
     return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
 }
 
-static inline void safe_destroy(psa_key_id_t *id)
-{
-    if (*id != PSA_KEY_ID_NULL) {
-        psa_destroy_key(*id);
-        *id = PSA_KEY_ID_NULL;
-    }
-}
-
-static inline void safe_destroy_pair(ecdsa_ctx_t *ctx)
-{
-    safe_destroy(&ctx->sk);
-    safe_destroy(&ctx->pk);
-}
-
 
 /* --- REPORTING FUNCTIONS --- */
 
@@ -267,7 +253,6 @@ int main(void)
             exec_verify(&ctx);
         });
     }
-    safe_destroy_pair(&ctx);
 
     // KeyGen Only    
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
