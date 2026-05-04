@@ -21,8 +21,9 @@
 
 /* --- CONFIGURATION --- */
 
-#define BENCHMARK_ITERATIONS 1
 #define SLEEP_MS_INTER_OPS 5000
+#define WARMUP_ITERATIONS  50
+
 #define MESSAGE_LEN 100
 
 
@@ -155,41 +156,36 @@ static OQS_STATUS sig_test_correctness(const char *method_name)
     OQS_randombytes(ctx.message, MESSAGE_LEN);
 
     /* 2. Warm-Up (not measured) */
-    /*
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < WARMUP_ITERATIONS; i++) {
         exec_keygen(&ctx);
         exec_sign(&ctx);
         exec_verify(&ctx);
     }
-    */
 
     /* 3. Benchmarks */
+    k_msleep(SLEEP_MS_INTER_OPS*1);
 
-    k_msleep(SLEEP_MS_INTER_OPS);
-
-    // KeyGen Only
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        exec_keygen(&ctx);
-    }
-
-    k_msleep(SLEEP_MS_INTER_OPS);
-
-    // Sign Only
-    exec_keygen(&ctx);
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        exec_sign(&ctx);
-    }
-
-    k_msleep(SLEEP_MS_INTER_OPS);
-
-    // Verify Only
+    // Full Cycle
     exec_keygen(&ctx);
     exec_sign(&ctx);
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        exec_verify(&ctx);
-    }
+    exec_verify(&ctx);
 
-    k_msleep(SLEEP_MS_INTER_OPS);
+    k_msleep(SLEEP_MS_INTER_OPS*2);
+
+    // KeyGen Only
+    exec_keygen(&ctx);
+
+    k_msleep(SLEEP_MS_INTER_OPS*3);
+
+    // Sign Only
+    exec_sign(&ctx);
+
+    k_msleep(SLEEP_MS_INTER_OPS*4);
+
+    // Verify Only
+    exec_verify(&ctx);
+
+    k_msleep(SLEEP_MS_INTER_OPS*5);
 
     /* 4. Verification */
     printf("================================================================================\n");
