@@ -88,7 +88,8 @@ static benchmark_results_t global_results;
     } while (0)
 
 
-/* --- PSA HELPERS --- */
+/* --- PSA HELPERS FUNCTIONS --- */
+
 static inline void safe_destroy(psa_key_id_t *id) {
     if (*id != PSA_KEY_ID_NULL) { psa_destroy_key(*id); *id = PSA_KEY_ID_NULL; }
 }
@@ -304,8 +305,9 @@ int main(void)
     print_memory_results();
 
     /* 6. Safe Cleanup */
-    safe_destroy_pair(&ctx);
-
+    safe_destroy(&ctx.sk_static);
+    safe_destroy(&ctx.sk_eph);
+    
     free(ctx.public_key);
     free(ctx.ciphertext);
     free(ctx.shared_secret_e);
