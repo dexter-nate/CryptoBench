@@ -88,10 +88,12 @@ static benchmark_results_t global_results;
     } while (0)
 
 
-/* --- PSA HELPER FUNCTIONS --- */
+/* --- PSA HELPERS --- */
+static inline void safe_destroy(psa_key_id_t *id) {
+    if (*id != PSA_KEY_ID_NULL) { psa_destroy_key(*id); *id = PSA_KEY_ID_NULL; }
+}
 
-static int create_ecdh_keypair(psa_key_id_t *key_id)
-{
+static int create_ecdh_keypair(psa_key_id_t *key_id) {
     psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
     psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_DERIVE | PSA_KEY_USAGE_EXPORT);
     psa_set_key_lifetime(&attr, PSA_KEY_LIFETIME_VOLATILE);
@@ -103,25 +105,10 @@ static int create_ecdh_keypair(psa_key_id_t *key_id)
     return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
 }
 
-static inline int kdf_sha(const uint8_t *in, size_t in_len, uint8_t *out)
-{
+static inline int kdf_sha(const uint8_t *in, size_t in_len, uint8_t *out) {
     size_t out_len;
     psa_status_t st = psa_hash_compute(PSA_HASH_ALG, in, in_len, out, SHARED_SECRET_LEN, &out_len);
     return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
-}
-
-static inline void safe_destroy(psa_key_id_t *id)
-{
-    if (*id != PSA_KEY_ID_NULL) {
-        psa_destroy_key(*id);
-        *id = PSA_KEY_ID_NULL;
-    }
-}
-
-static inline void safe_destroy_pair(ecdh_ctx_t *ctx)
-{
-    safe_destroy(&ctx->sk_static);
-    safe_destroy(&ctx->sk_eph);
 }
 
 /* --- REPORTING FUNCTIONS --- */
@@ -170,6 +157,7 @@ static void print_benchmark_results(const char *method_name, const benchmark_res
 
 static void exec_keygen(ecdh_ctx_t *ctx)
 {
+    safe_destroy(&ctx->sk_static);
     int ret = create_ecdh_keypair(&ctx->sk_static);
     __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair(static) failed");
     psa_status_t st = psa_export_public_key(ctx->sk_static, ctx->public_key, ECDH_PUB_KEY_LEN, &ctx->pk_len);
@@ -179,6 +167,7 @@ static void exec_keygen(ecdh_ctx_t *ctx)
 
 static void exec_encaps(ecdh_ctx_t *ctx)
 {
+    safe_destroy(&ctx->sk_eph);
     size_t raw_len;
     int ret = create_ecdh_keypair(&ctx->sk_eph);
     __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair(eph) failed");
@@ -236,61 +225,40 @@ int main(void)
     /* 2. Warm-Up (not measured) */
     for (int i = 0; i < WARMUP_ITERATIONS; i++) {
         /* full cycle with lifecycle outside timing */
-        safe_destroy_pair(&ctx);
         exec_keygen(&ctx);
         exec_encaps(&ctx);
         exec_decaps(&ctx);
     }
-    safe_destroy_pair(&ctx);
 
     /* 3. Benchmarks */
     timing_start();
 
     // Full Cycle
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        safe_destroy_pair(&ctx);
-
         MEASURE_BATCH_AND_STORE(global_results.full_cycle, i,
                                 BENCHMARK_BATCH_SIZE, {
             exec_keygen(&ctx);
             exec_encaps(&ctx);
             exec_decaps(&ctx);
-            /* Destroy keys inside batch only when batch_size > 1 */
-            if (_i < (BENCHMARK_BATCH_SIZE) - 1) {
-                safe_destroy_pair(&ctx);
-            }
         });
     }
-    safe_destroy_pair(&ctx);
 
     // KeyGen Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        safe_destroy(&ctx.sk_static);
-
         MEASURE_BATCH_AND_STORE(global_results.keygen, i,
                                 BENCHMARK_BATCH_SIZE, {
             exec_keygen(&ctx);
-            if (_i < (BENCHMARK_BATCH_SIZE) - 1) {
-                safe_destroy(&ctx.sk_static);
-            }
         });
     }
-    safe_destroy(&ctx.sk_static);
 
     // Encaps Only
     exec_keygen(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        safe_destroy(&ctx.sk_eph);
-
         MEASURE_BATCH_AND_STORE(global_results.encaps, i,
                                 BENCHMARK_BATCH_SIZE, {
             exec_encaps(&ctx);
-            if (_i < (BENCHMARK_BATCH_SIZE) - 1) {
-                safe_destroy(&ctx.sk_eph);
-            }
         });
     }
-    safe_destroy_pair(&ctx);
 
     // Decaps Only
     exec_keygen(&ctx);   
