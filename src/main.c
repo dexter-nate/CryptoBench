@@ -15,7 +15,6 @@
 
 /* --- CONFIGURATION --- */
 
-#define BENCHMARK_ITERATIONS  1
 #define SLEEP_MS_INTER_OPS 5000
 #define WARMUP_ITERATIONS  50
 
@@ -190,35 +189,24 @@ int main(void)
     k_msleep(SLEEP_MS_INTER_OPS*1);
 
     // Full Cycle
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        exec_keygen(&ctx);
-        exec_sign(&ctx);
-        exec_verify(&ctx);
-    }
+    exec_keygen(&ctx);
+    exec_sign(&ctx);
+    exec_verify(&ctx);
 
     k_msleep(SLEEP_MS_INTER_OPS*2);
 
     // KeyGen Only    
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        exec_keygen(&ctx);
-    }
+    exec_keygen(&ctx);
 
     k_msleep(SLEEP_MS_INTER_OPS*3);
 
     // Sign Only
-    exec_keygen(&ctx);
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        exec_sign(&ctx);
-    }
+    exec_sign(&ctx);
 
     k_msleep(SLEEP_MS_INTER_OPS*4);
 
     // Verify Only
-    exec_keygen(&ctx);
-    exec_sign(&ctx);
-    for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        exec_verify(&ctx);
-    }
+    exec_verify(&ctx);
 
     k_msleep(SLEEP_MS_INTER_OPS*5);
     
