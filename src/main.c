@@ -90,6 +90,18 @@ static benchmark_results_t global_results;
 
 /* --- PSA HELPER FUNCTIONS --- */
 
+static inline void safe_destroy(psa_key_id_t *id) {
+    if (*id != PSA_KEY_ID_NULL) {
+        psa_destroy_key(*id);
+        *id = PSA_KEY_ID_NULL;
+    }
+}
+
+static inline void safe_destroy_pair(ecdsa_ctx_t *ctx) {
+    safe_destroy(&ctx->sk);
+    safe_destroy(&ctx->pk);
+}
+
 static int create_ecdsa_keypair(psa_key_id_t *key_id)
 {
     psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
@@ -177,6 +189,7 @@ static void print_benchmark_results(const char *method_name, const benchmark_res
 
 static void exec_keygen(ecdsa_ctx_t *ctx)
 {
+    safe_destroy_pair(ctx);
     int ret = create_ecdsa_keypair(&ctx->sk);
     __ASSERT(ret == APP_SUCCESS, "create_ecdsa_keypair failed");
     psa_status_t st = psa_export_public_key(ctx->sk, ctx->public_key, ECDSA_PUB_KEY_LEN, &ctx->pk_len);
@@ -237,45 +250,32 @@ int main(void)
 
     /* 2. Warm-Up (not measured) */    
     for (int i = 0; i < WARMUP_ITERATIONS; i++) {
-        safe_destroy_pair(&ctx);
         exec_keygen(&ctx);
         exec_sign(&ctx);
         exec_verify(&ctx);
     }
-    safe_destroy_pair(&ctx);
 
     /* 3. Benchmarks */
     timing_start();
 
     // Full Cycle
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        safe_destroy_pair(&ctx);
-
         MEASURE_BATCH_AND_STORE(global_results.full_cycle, i,
                                 BENCHMARK_BATCH_SIZE, {
             exec_keygen(&ctx);
             exec_sign(&ctx);
             exec_verify(&ctx);
-            if (_i < (BENCHMARK_BATCH_SIZE) - 1) {
-                safe_destroy_pair(&ctx);
-            }
         });
     }
     safe_destroy_pair(&ctx);
 
     // KeyGen Only    
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        safe_destroy_pair(&ctx);
-
         MEASURE_BATCH_AND_STORE(global_results.keygen, i,
                                 BENCHMARK_BATCH_SIZE, {
             exec_keygen(&ctx);
-            if (_i < (BENCHMARK_BATCH_SIZE) - 1) {
-                safe_destroy_pair(&ctx);
-            }
         });
     }
-    safe_destroy_pair(&ctx);
 
     // Sign Only
     exec_keygen(&ctx);
@@ -285,7 +285,6 @@ int main(void)
             exec_sign(&ctx);
         });
     }
-    safe_destroy_pair(&ctx);
 
     // Verify Only
     exec_keygen(&ctx);
