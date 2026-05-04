@@ -17,7 +17,6 @@
 
 #define BENCHMARK_ITERATIONS 1
 #define SLEEP_MS_INTER_OPS 5000
-#define SLEEP_MS_INTRA_OPS 1000
 #define SECURITY_LEVEL 1
 
 #if SECURITY_LEVEL == 1
@@ -117,23 +116,15 @@ static void exec_keygen(ecdsa_ctx_t *ctx)
         ctx->pk = PSA_KEY_ID_NULL;
     }
 
-    // k_msleep(SLEEP_MS_INTRA_OPS);
-
     int ret = create_ecdsa_keypair(&ctx->sk);
     __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair failed");
-
-    // k_msleep(SLEEP_MS_INTRA_OPS);
 
     psa_status_t st = psa_export_public_key(ctx->sk, ctx->public_key, ECDSA_PUB_KEY_LEN, &ctx->pk_len);
     __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
 
-    // k_msleep(SLEEP_MS_INTRA_OPS);
-
     // print_hex("PK", ctx->public_key, ctx->pk_len);
     ret = import_pub_key(ctx);
     __ASSERT(ret == APP_SUCCESS, "import_pub_key failed");
-
-    // k_msleep(SLEEP_MS_INTRA_OPS);
 
 }
 
@@ -179,15 +170,13 @@ int main(void)
     memset(ctx.message, 0xA5, MESSAGE_LEN);
 
     /* 2. Warm-Up (not measured) */    
-    /*
     for (int i = 0; i < 5; i++) {
         exec_keygen(&ctx); exec_sign(&ctx); exec_verify(&ctx);
     }
-    */
 
     /* 3. Benchmarks */
 
-    k_msleep(SLEEP_MS_INTER_OPS);
+    k_msleep(SLEEP_MS_INTER_OPS*1);
 
     // KeyGen Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
@@ -196,7 +185,7 @@ int main(void)
         // gpio_pin_set(gpio_dev, TRIGGER_PIN_KEYGEN, 0);
     }
 
-    k_msleep(SLEEP_MS_INTER_OPS);
+    k_msleep(SLEEP_MS_INTER_OPS*2);
 
     // Sign Only
     exec_keygen(&ctx);
@@ -206,7 +195,7 @@ int main(void)
         // gpio_pin_set(gpio_dev, TRIGGER_PIN_SIGN, 0);
     }
 
-    k_msleep(SLEEP_MS_INTER_OPS);
+    k_msleep(SLEEP_MS_INTER_OPS*3);
 
     // Verify Only
     exec_keygen(&ctx);
@@ -217,7 +206,7 @@ int main(void)
         // gpio_pin_set(gpio_dev, TRIGGER_PIN_VERIFY, 0);
     }
 
-    k_msleep(SLEEP_MS_INTER_OPS);
+    k_msleep(SLEEP_MS_INTER_OPS*4);
 
     /* 4. Verification */
     printf("================================================================================\n");
