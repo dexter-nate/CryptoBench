@@ -65,6 +65,10 @@ typedef struct {
 
 /* --- PSA HELPER FUNCTIONS --- */
 
+static inline void safe_destroy(psa_key_id_t *id) {
+    if (*id != PSA_KEY_ID_NULL) { psa_destroy_key(*id); *id = PSA_KEY_ID_NULL; }
+}
+
 static int create_ecdh_keypair(psa_key_id_t *key_id)
 {
     psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
@@ -85,20 +89,6 @@ static inline int kdf_sha(const uint8_t *in, size_t in_len, uint8_t *out)
     return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
 }
 
-static inline void safe_destroy(psa_key_id_t *id)
-{
-    if (*id != PSA_KEY_ID_NULL) {
-        psa_destroy_key(*id);
-        *id = PSA_KEY_ID_NULL;
-    }
-}
-
-static inline void safe_destroy_pair(ecdh_ctx_t *ctx)
-{
-    safe_destroy(&ctx->sk_static);
-    safe_destroy(&ctx->sk_eph);
-}
-
 /* --- REPORTING FUNCTIONS --- */
 
 static void print_hex(const char *label, const uint8_t *buf, size_t len)
@@ -115,6 +105,7 @@ static void print_hex(const char *label, const uint8_t *buf, size_t len)
 
 static void exec_keygen(ecdh_ctx_t *ctx)
 {
+    safe_destroy(&ctx->sk_static);
     int ret = create_ecdh_keypair(&ctx->sk_static);
     __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair(static) failed");
     psa_status_t st = psa_export_public_key(ctx->sk_static, ctx->public_key, ECDH_PUB_KEY_LEN, &ctx->pk_len);
@@ -124,6 +115,7 @@ static void exec_keygen(ecdh_ctx_t *ctx)
 
 static void exec_encaps(ecdh_ctx_t *ctx)
 {
+    safe_destroy(&ctx->sk_eph);
     size_t raw_len;
     int ret = create_ecdh_keypair(&ctx->sk_eph);
     __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair(eph) failed");
@@ -238,7 +230,8 @@ int main(void)
     }
 
     /* 5. Safe Cleanup */
-    safe_destroy_pair(&ctx);
+    safe_destroy(&ctx.sk_static);
+    safe_destroy(&ctx.sk_eph);
 
     free(ctx.public_key);
     free(ctx.ciphertext);
