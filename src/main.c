@@ -157,6 +157,7 @@ static void print_benchmark_results(const char *method, const benchmark_results_
             res->sign[i],       timing_cycles_to_ns(res->sign[i]),
             res->verify[i],     timing_cycles_to_ns(res->verify[i]));
     }
+    printf("--- END RESULTS ---\n");
 }
 
 
@@ -260,6 +261,13 @@ static OQS_STATUS sig_test_correctness(const char *method_name)
     printf("================================================================================\n");
     printf("Sample computation for %s\n", ctx.sig->method_name);
     printf("================================================================================\n");
+
+    // Positive Test
+    OQS_STATUS prc = OQS_SIG_verify(ctx.sig, ctx.message, MESSAGE_LEN, ctx.signature, ctx.signature_len, ctx.public_key);
+    if (prc != OQS_SUCCESS) {
+        fprintf(stderr, "ERROR: signatures do not match\n");
+        goto err;
+    }
 
     // Negative Test (Invalid Signature)
     uint8_t *original_sig_backup = malloc(ctx.signature_len);
