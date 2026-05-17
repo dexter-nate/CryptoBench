@@ -17,6 +17,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/timing/timing.h>
 
+#include <psa/crypto.h>
 #include <oqs/oqs.h>
 
 
@@ -74,9 +75,18 @@ static benchmark_results_t global_results;
 
 /* --- MEMORY MANAGEMENT HELPER FUNCTIONS --- */
 
-/* Random Bytes Wrapper (from Zephyr RNG) */
-void zephyr_randombytes(uint8_t *random_array, size_t bytes_to_read) {
-    sys_rand_get(random_array, bytes_to_read);
+/* Random Bytes Wrapper (CSPRNG based on HW-RNG (TRNG) Entropy Source) */
+void psa_randombytes(uint8_t *random_array, size_t bytes_to_read) {
+    size_t bytes_generated = 0;
+    // 256 byte: UB for a single psa_generate_random call
+    const size_t chunk_size = 256; 
+    
+    while (bytes_generated < bytes_to_read) {
+        size_t current_chunk = (bytes_to_read - bytes_generated > chunk_size) ? chunk_size : (bytes_to_read - bytes_generated);      
+        psa_status_t status = psa_generate_random(random_array + bytes_generated, current_chunk);
+        __ASSERT(status == PSA_SUCCESS, "psa_generate_random failed in chunk generation");
+        bytes_generated += current_chunk;
+    }
 }
 
 /* Memory Allocation with "Magic" Guards (BEFORE and AFTER the Buffer) */
@@ -172,7 +182,7 @@ static inline void exec_keygen(sig_context_t *ctx) {
 static inline void exec_sign(sig_context_t *ctx) {
     OQS_STATUS rc = OQS_SIG_sign(ctx->sig, ctx->signature, &ctx->signature_len, ctx->message, MESSAGE_LEN, ctx->secret_key);
     __ASSERT(rc == OQS_SUCCESS, "OQS_SIG_sign failed");
-    // print_hex("S", ctx->signature, ctx->signature_len);
+    print_hex("S", ctx->signature, ctx->signature_len);
 }
 
 static inline void exec_verify(sig_context_t *ctx) {
@@ -224,7 +234,7 @@ static OQS_STATUS sig_test_correctness(const char *method_name)
 
     // Full Cycle
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.full_cycle, i, 1, {
+        MEASURE_BATCH_AND_STORE(global_results.full_cycle, i, BENCHMARK_BATCH_SIZE, {
             exec_keygen(&ctx);
             exec_sign(&ctx);
             exec_verify(&ctx);
@@ -233,7 +243,7 @@ static OQS_STATUS sig_test_correctness(const char *method_name)
 
     // KeyGen Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.keygen, i, 1, {
+        MEASURE_BATCH_AND_STORE(global_results.keygen, i, BENCHMARK_BATCH_SIZE, {
             exec_keygen(&ctx);
         });
     }
@@ -241,7 +251,7 @@ static OQS_STATUS sig_test_correctness(const char *method_name)
     // Sign Only
     exec_keygen(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.sign, i, 1, {
+        MEASURE_BATCH_AND_STORE(global_results.sign, i, BENCHMARK_BATCH_SIZE, {
             exec_sign(&ctx);
         });
     }
@@ -250,7 +260,7 @@ static OQS_STATUS sig_test_correctness(const char *method_name)
     exec_keygen(&ctx);
     exec_sign(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.verify, i, 1, {
+        MEASURE_BATCH_AND_STORE(global_results.verify, i, BENCHMARK_BATCH_SIZE, {
             exec_verify(&ctx);
         });
     }
@@ -326,8 +336,13 @@ int main(void) {
 
     printf("Testing SIG algorithms using liboqs version %s\n", OQS_version());
 
+    psa_status_t status = psa_crypto_init();
+    if(status != 0) {
+        fprintf(stderr, "ERROR: psa_crypto_init failed");
+    }
+
     OQS_init();
-    OQS_randombytes_custom_algorithm(zephyr_randombytes);
+    OQS_randombytes_custom_algorithm(psa_randombytes);
     timing_init();
 
     static const char *SIGS[] = {OQS_SIG_alg_ml_dsa_44};
