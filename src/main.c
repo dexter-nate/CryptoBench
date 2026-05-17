@@ -17,7 +17,6 @@
 /* --- CONFIGURATION --- */
 
 #define BENCHMARK_ITERATIONS  1000
-#define BENCHMARK_BATCH_SIZE  1
 #define WARMUP_ITERATIONS     50
 
 #define MESSAGE_LEN  100
@@ -76,16 +75,8 @@ static benchmark_results_t global_results;
 
 /* --- MACROS --- */
 
-#define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)   \
-    do {                                                                \
-        timing_t _start, _end;                                          \
-        _start = timing_counter_get();                                  \
-        for (int _i = 0; _i < (batch_size); _i++) {                     \
-            code_block;                                                 \
-        }                                                               \
-        _end = timing_counter_get();                                    \
-        array[index] = timing_cycles_get(&_start, &_end) / (batch_size);\
-    } while (0)
+#define STORE_CYCLES(array, index, cycles) \
+    do { (array)[(index)] = (cycles); } while (0)
 
 
 /* --- PSA HELPER FUNCTIONS --- */
@@ -102,17 +93,26 @@ static inline void safe_destroy_pair(ecdsa_ctx_t *ctx) {
     safe_destroy(&ctx->pk);
 }
 
-static int create_ecdsa_keypair(psa_key_id_t *key_id)
+static uint64_t create_ecdsa_keypair(psa_key_id_t *key_id)
 {
+    timing_t t_start, t_end;
+    uint64_t cycles = 0;
+
     psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
     psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_SIGN_MESSAGE | PSA_KEY_USAGE_EXPORT);
     psa_set_key_lifetime(&attr, PSA_KEY_LIFETIME_VOLATILE);
     psa_set_key_algorithm(&attr, PSA_ALG_ECDSA(PSA_HASH_ALG));
     psa_set_key_type(&attr, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
     psa_set_key_bits(&attr, ECC_BITS);
+    
+    t_start = timing_counter_get();
     psa_status_t st = psa_generate_key(&attr, key_id);
+    t_end = timing_counter_get();
+    cycles += timing_cycles_get(&t_start, &t_end);
+    __ASSERT(st == PSA_SUCCESS, "create_ecdsa_keypair failed");
+
     psa_reset_key_attributes(&attr);
-    return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
+    return cycles;
 }
 
 static int import_pub_key(ecdsa_ctx_t *ctx)
@@ -164,7 +164,7 @@ static void print_benchmark_results(const char *method_name, const benchmark_res
             i,
             res->full_cycle[i], timing_cycles_to_ns(res->full_cycle[i]),
             res->keygen[i],     timing_cycles_to_ns(res->keygen[i]),
-            res->sign[i],     timing_cycles_to_ns(res->sign[i]),
+            res->sign[i],       timing_cycles_to_ns(res->sign[i]),
             res->verify[i],     timing_cycles_to_ns(res->verify[i]));
     }
     printf("--- END RESULTS ---\n");
@@ -173,30 +173,51 @@ static void print_benchmark_results(const char *method_name, const benchmark_res
 
 /* --- DSA WRAPPER FUNCTIONS --- */
 
-static void exec_keygen(ecdsa_ctx_t *ctx)
+static uint64_t exec_keygen(ecdsa_ctx_t *ctx)
 {
+    uint64_t cycles = 0;
+    
     safe_destroy_pair(ctx);
-    int ret = create_ecdsa_keypair(&ctx->sk);
-    __ASSERT(ret == APP_SUCCESS, "create_ecdsa_keypair failed");
+    
+    cycles += create_ecdsa_keypair(&ctx->sk);
+    
     psa_status_t st = psa_export_public_key(ctx->sk, ctx->public_key, ECDSA_PUB_KEY_LEN, &ctx->pk_len);
     __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
-    ret = import_pub_key(ctx);
+    
+    int ret = import_pub_key(ctx);
     __ASSERT(ret == APP_SUCCESS, "import_pub_key failed");
     // print_hex("PK", ctx->public_key, ctx->pk_len);
+
+    return cycles;
 }
 
-static void exec_sign(ecdsa_ctx_t *ctx)
+static uint64_t exec_sign(ecdsa_ctx_t *ctx)
 {
+    timing_t t_start, t_end;
+    uint64_t cycles = 0;
+
+    t_start = timing_counter_get();
     psa_status_t st = psa_sign_message(ctx->sk, PSA_ALG_ECDSA(PSA_HASH_ALG), ctx->message, MESSAGE_LEN, ctx->signature, ECDSA_SIG_LEN, &ctx->sig_len);
+    t_end = timing_counter_get();
+    cycles += timing_cycles_get(&t_start, &t_end);
     __ASSERT(st == PSA_SUCCESS, "psa_sign_message failed");
     // print_hex("S", ctx->signature, ctx->sig_len);
+
+    return cycles;
 }
 
-
-static void exec_verify(ecdsa_ctx_t *ctx)
+static uint64_t exec_verify(ecdsa_ctx_t *ctx)
 {
+    timing_t t_start, t_end;
+    uint64_t cycles = 0;
+
+    t_start = timing_counter_get();
     psa_status_t st = psa_verify_message(ctx->pk, PSA_ALG_ECDSA(PSA_HASH_ALG), ctx->message, MESSAGE_LEN, ctx->signature, ctx->sig_len);
+    t_end = timing_counter_get();
+    cycles += timing_cycles_get(&t_start, &t_end);
     __ASSERT(st == PSA_SUCCESS, "psa_verify_message failed");
+
+    return cycles;
 }
 
 
@@ -246,39 +267,28 @@ int main(void)
 
     // Full Cycle
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.full_cycle, i,
-                                BENCHMARK_BATCH_SIZE, {
-            exec_keygen(&ctx);
-            exec_sign(&ctx);
-            exec_verify(&ctx);
-        });
+        uint64_t c_kg = exec_keygen(&ctx);
+        uint64_t c_si = exec_sign(&ctx);
+        uint64_t c_ve = exec_verify(&ctx);
+        STORE_CYCLES(global_results.full_cycle, i, c_kg + c_si + c_ve);
     }
 
     // KeyGen Only    
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.keygen, i,
-                                BENCHMARK_BATCH_SIZE, {
-            exec_keygen(&ctx);
-        });
+        STORE_CYCLES(global_results.keygen, i, exec_keygen(&ctx));
     }
 
     // Sign Only
     exec_keygen(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.sign, i,
-                                BENCHMARK_BATCH_SIZE, {
-            exec_sign(&ctx);
-        });
+        STORE_CYCLES(global_results.sign, i, exec_sign(&ctx));
     }
 
     // Verify Only
     exec_keygen(&ctx);
     exec_sign(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.verify, i,
-                                BENCHMARK_BATCH_SIZE, {
-            exec_verify(&ctx);
-        });
+        STORE_CYCLES(global_results.verify, i, exec_verify(&ctx));
     }
 
     timing_stop();
