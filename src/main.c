@@ -17,7 +17,6 @@
 /* --- CONFIGURATION --- */
 
 #define BENCHMARK_ITERATIONS  1000
-#define BENCHMARK_BATCH_SIZE  1
 #define WARMUP_ITERATIONS     50
 
 #define SECURITY_LEVEL 1
@@ -76,16 +75,8 @@ static benchmark_results_t global_results;
 
 /* --- MACROS --- */
 
-#define MEASURE_BATCH_AND_STORE(array, index, batch_size, code_block)   \
-    do {                                                                \
-        timing_t _start, _end;                                          \
-        _start = timing_counter_get();                                  \
-        for (int _i = 0; _i < (batch_size); _i++) {                     \
-            code_block;                                                 \
-        }                                                               \
-        _end = timing_counter_get();                                    \
-        array[index] = timing_cycles_get(&_start, &_end) / (batch_size);\
-    } while (0)
+#define STORE_CYCLES(array, index, cycles) \
+    do { (array)[(index)] = (cycles); } while (0)
 
 
 /* --- PSA HELPERS FUNCTIONS --- */
@@ -94,22 +85,41 @@ static inline void safe_destroy(psa_key_id_t *id) {
     if (*id != PSA_KEY_ID_NULL) { psa_destroy_key(*id); *id = PSA_KEY_ID_NULL; }
 }
 
-static int create_ecdh_keypair(psa_key_id_t *key_id) {
+static uint64_t create_ecdh_keypair(psa_key_id_t *key_id) {
+    timing_t t_start, t_end;
+    uint64_t cycles = 0;
+
     psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
     psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_DERIVE | PSA_KEY_USAGE_EXPORT);
     psa_set_key_lifetime(&attr, PSA_KEY_LIFETIME_VOLATILE);
     psa_set_key_algorithm(&attr, PSA_ALG_ECDH);
     psa_set_key_type(&attr, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
     psa_set_key_bits(&attr, ECC_BITS);
+    
+    t_start = timing_counter_get();
     psa_status_t st = psa_generate_key(&attr, key_id);
+    t_end = timing_counter_get();
+    cycles += timing_cycles_get(&t_start, &t_end);
+    __ASSERT(st == PSA_SUCCESS, "create_ecdh_keypair failed");
+
     psa_reset_key_attributes(&attr);
-    return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
+
+    return cycles;
 }
 
-static inline int kdf_sha(const uint8_t *in, size_t in_len, uint8_t *out) {
+static inline uint64_t kdf_sha(const uint8_t *in, size_t in_len, uint8_t *out) {
+    timing_t t_start, t_end;
+    uint64_t cycles = 0;
+
     size_t out_len;
+    
+    t_start = timing_counter_get();
     psa_status_t st = psa_hash_compute(PSA_HASH_ALG, in, in_len, out, SHARED_SECRET_LEN, &out_len);
-    return (st == PSA_SUCCESS) ? APP_SUCCESS : APP_ERROR;
+    t_end = timing_counter_get();
+    cycles += timing_cycles_get(&t_start, &t_end);
+    __ASSERT(st == PSA_SUCCESS, "kdf_sha failed");
+
+    return cycles;
 }
 
 /* --- REPORTING FUNCTIONS --- */
@@ -156,40 +166,68 @@ static void print_benchmark_results(const char *method_name, const benchmark_res
 
 /* --- KEM WRAPPER FUNCTIONS --- */
 
-static void exec_keygen(ecdh_ctx_t *ctx)
+static uint64_t exec_keygen(ecdh_ctx_t *ctx)
 {
+    uint64_t cycles = 0;
+
     safe_destroy(&ctx->sk_static);
-    int ret = create_ecdh_keypair(&ctx->sk_static);
-    __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair(static) failed");
+
+    cycles += create_ecdh_keypair(&ctx->sk_static);
+
     psa_status_t st = psa_export_public_key(ctx->sk_static, ctx->public_key, ECDH_PUB_KEY_LEN, &ctx->pk_len);
     __ASSERT(st == PSA_SUCCESS, "psa_export_public_key failed");
     // print_hex("STAT PK", ctx->public_key, ctx->pk_len);
+
+    return cycles;
 }
 
-static void exec_encaps(ecdh_ctx_t *ctx)
+static uint64_t exec_encaps(ecdh_ctx_t *ctx)
 {
+    timing_t t_start, t_end;
+    uint64_t cycles = 0;
+
     safe_destroy(&ctx->sk_eph);
     size_t raw_len;
-    int ret = create_ecdh_keypair(&ctx->sk_eph);
-    __ASSERT(ret == APP_SUCCESS, "create_ecdh_keypair(eph) failed");
+
+    cycles += create_ecdh_keypair(&ctx->sk_eph);
+
     psa_status_t st = psa_export_public_key(ctx->sk_eph, ctx->ciphertext, ECDH_PUB_KEY_LEN, &ctx->pk_len);
     __ASSERT(st == PSA_SUCCESS, "psa_export_public_key(eph) failed");
+
+    t_start = timing_counter_get();
     st = psa_raw_key_agreement(PSA_ALG_ECDH, ctx->sk_eph, ctx->public_key, ctx->pk_len, ctx->raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
+    t_end = timing_counter_get();
+    cycles += timing_cycles_get(&t_start, &t_end);
+
     __ASSERT(st == PSA_SUCCESS, "psa_raw_key_agreement(encaps) failed");
-    ret = kdf_sha(ctx->raw_buf, raw_len, ctx->shared_secret_e);
-    __ASSERT(ret == APP_SUCCESS, "kdf(encaps) failed");
+
+    cycles += kdf_sha(ctx->raw_buf, raw_len, ctx->shared_secret_e);
+
     // print_hex("EPH PK", ctx->ciphertext, ctx->pk_len);
     // print_hex("SS (Encaps)", ctx->shared_secret_e, SHARED_SECRET_LEN);
+
+    return cycles;
 }
 
-static void exec_decaps(ecdh_ctx_t *ctx)
+static uint64_t exec_decaps(ecdh_ctx_t *ctx)
 {
+    timing_t t_start, t_end;
+    uint64_t cycles = 0;
+
     size_t raw_len;
+    
+    t_start = timing_counter_get();
     psa_status_t st = psa_raw_key_agreement(PSA_ALG_ECDH, ctx->sk_static, ctx->ciphertext, ctx->pk_len, ctx->raw_buf, RAW_SECRET_MAX_LEN, &raw_len);
+    t_end = timing_counter_get();
+    cycles += timing_cycles_get(&t_start, &t_end);
+
     __ASSERT(st == PSA_SUCCESS, "psa_raw_key_agreement(decaps) failed");
-    int ret = kdf_sha(ctx->raw_buf, raw_len, ctx->shared_secret_d);
-    __ASSERT(ret == APP_SUCCESS, "kdf(decaps) failed");
+
+    cycles += kdf_sha(ctx->raw_buf, raw_len, ctx->shared_secret_d);
+
     // print_hex("SS (Decaps)", ctx->shared_secret_d, SHARED_SECRET_LEN);
+
+    return cycles;
 }
 
 
@@ -236,39 +274,30 @@ int main(void)
 
     // Full Cycle
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.full_cycle, i,
-                                BENCHMARK_BATCH_SIZE, {
-            exec_keygen(&ctx);
-            exec_encaps(&ctx);
-            exec_decaps(&ctx);
-        });
+        uint64_t c_kg = exec_keygen(&ctx);
+        uint64_t c_en = exec_encaps(&ctx);
+        uint64_t c_de = exec_decaps(&ctx);
+        STORE_CYCLES(global_results.full_cycle, i, c_kg + c_en + c_de);
     }
+
 
     // KeyGen Only
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.keygen, i,
-                                BENCHMARK_BATCH_SIZE, {
-            exec_keygen(&ctx);
-        });
+        STORE_CYCLES(global_results.keygen, i, exec_keygen(&ctx));
     }
 
     // Encaps Only
     exec_keygen(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.encaps, i,
-                                BENCHMARK_BATCH_SIZE, {
-            exec_encaps(&ctx);
-        });
+        STORE_CYCLES(global_results.encaps, i, exec_encaps(&ctx));
     }
 
+
     // Decaps Only
-    exec_keygen(&ctx);   
+    exec_keygen(&ctx);
     exec_encaps(&ctx);
     for (int i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        MEASURE_BATCH_AND_STORE(global_results.decaps, i,
-                                BENCHMARK_BATCH_SIZE, {
-            exec_decaps(&ctx);
-        });
+        STORE_CYCLES(global_results.decaps, i, exec_decaps(&ctx));
     }
 
     timing_stop();
