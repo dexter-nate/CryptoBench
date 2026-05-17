@@ -17,6 +17,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/timing/timing.h>
 
+#include <psa/crypto.h>
 #include <oqs/oqs.h>
 
 
@@ -72,10 +73,18 @@ static benchmark_results_t global_results;
 
 /* --- MEMORY MANAGEMENT HELPER FUNCTIONS --- */
 
-/* Random Bytes Wrapper (from Zephyr RNG) */
-void zephyr_randombytes(uint8_t *random_array, size_t bytes_to_read)
-{
-    sys_rand_get(random_array, bytes_to_read);
+/* Random Bytes Wrapper (CSPRNG based on HW-RNG (TRNG) Entropy Source) */
+void psa_randombytes(uint8_t *random_array, size_t bytes_to_read) {
+    size_t bytes_generated = 0;
+    // 256 byte: UB for a single psa_generate_random call
+    const size_t chunk_size = 256; 
+    
+    while (bytes_generated < bytes_to_read) {
+        size_t current_chunk = (bytes_to_read - bytes_generated > chunk_size) ? chunk_size : (bytes_to_read - bytes_generated);      
+        psa_status_t status = psa_generate_random(random_array + bytes_generated, current_chunk);
+        __ASSERT(status == PSA_SUCCESS, "psa_generate_random failed in chunk generation");
+        bytes_generated += current_chunk;
+    }
 }
 
 /* Memory Allocation with "Magic" Guards (BEFORE and AFTER the Buffer) */
@@ -332,8 +341,13 @@ int main(void)
 
     printf("Testing KEM algorithms using liboqs version %s\n", OQS_version());
 
+    psa_status_t status = psa_crypto_init();
+    if(status != 0) {
+        fprintf(stderr, "ERROR: psa_crypto_init failed");
+    }
+
     OQS_init();
-    OQS_randombytes_custom_algorithm(zephyr_randombytes);
+    OQS_randombytes_custom_algorithm(psa_randombytes);
     timing_init();
 
     static const char *KEMS[] = {OQS_KEM_alg_ml_kem_512};
