@@ -182,7 +182,7 @@ static inline void exec_keygen(sig_context_t *ctx) {
 static inline void exec_sign(sig_context_t *ctx) {
     OQS_STATUS rc = OQS_SIG_sign(ctx->sig, ctx->signature, &ctx->signature_len, ctx->message, MESSAGE_LEN, ctx->secret_key);
     __ASSERT(rc == OQS_SUCCESS, "OQS_SIG_sign failed");
-    print_hex("S", ctx->signature, ctx->signature_len);
+    // print_hex("S", ctx->signature, ctx->signature_len);
 }
 
 static inline void exec_verify(sig_context_t *ctx) {
