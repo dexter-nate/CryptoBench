@@ -202,6 +202,13 @@ static OQS_STATUS sig_test_correctness(const char *method_name)
     printf("Sample computation for %s\n", ctx.sig->method_name);
     printf("================================================================================\n");
 
+    // Positive Test
+    OQS_STATUS prc = OQS_SIG_verify(ctx.sig, ctx.message, MESSAGE_LEN, ctx.signature, ctx.signature_len, ctx.public_key);
+    if (prc != OQS_SUCCESS) {
+        fprintf(stderr, "ERROR: signatures do not match\n");
+        goto err;
+    }
+
     // Negative Test (Invalid Signature)
     uint8_t *original_sig_backup = malloc(ctx.signature_len);
     if (original_sig_backup) {
@@ -257,6 +264,11 @@ int main(void) {
 
     printf("Testing SIG algorithms using liboqs version %s\n", OQS_version());
 
+    psa_status_t status = psa_crypto_init();
+    if(status != 0) {
+        fprintf(stderr, "ERROR: psa_crypto_init failed");
+    }
+    
     OQS_init();
     OQS_randombytes_custom_algorithm(psa_randombytes);
 
