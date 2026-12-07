@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-**CryptoBench** is an embedded benchmarking framework developed as part of the Master's thesis:
+**CryptoBench** is an embedded benchmarking framework developed as part of my Master's Thesis:
 
 *Benchmarking Classical and Post-Quantum Cryptographic Algorithms on a Resource-Constrained IoT Device: Time and Energy Evaluation.*
 
