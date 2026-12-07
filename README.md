@@ -1,6 +1,6 @@
 # CryptoBench
 
-## 1. Project Overview
+## Project Overview
 
 **CryptoBench** is an embedded benchmarking framework developed as part of the Master's thesis:
 
@@ -14,7 +14,7 @@ The evaluation considers execution time and current consumption across different
 
 The experiments were conducted on the **Nordic Semiconductor nRF9161 Development Kit (nRF9161 DK)**.
 
-## 2. Project Structure
+## Project Structure
 
 The repository is organized into multiple branches, each focusing on a specific cryptographic scheme and measurement type.
 
@@ -37,7 +37,7 @@ The default branch is `MLKEM_time`. The other branches contain separate implemen
 
 The `_1` suffix identifies additional branches for the corresponding execution-time evaluations. Their specific differences are not documented in the branch listing.
 
-## 3. Code Structure
+## Code Structure
 
 The repository contains the source code and configuration files required to build and execute the benchmarking application.
 
@@ -50,7 +50,7 @@ The repository contains the source code and configuration files required to buil
 
 The exact implementation and configuration may differ between branches, depending on the cryptographic scheme and measurement being evaluated.
 
-## 4. Cryptographic Implementations
+## Cryptographic Implementations
 
 Four cryptographic schemes were evaluated, covering both classical and post-quantum algorithms.
 
@@ -65,7 +65,7 @@ The classical implementations rely on the platform's CC310 hardware accelerator 
 
 The post-quantum implementations use the open-source **liboqs** library and run entirely in software. They are not integrated into the Trusted Firmware-M Secure Processing Environment (SPE).
 
-## 5. Benchmarking Methodology
+## Benchmarking Methodology
 
 The benchmarking framework follows a five-phase lifecycle:
 
@@ -107,7 +107,7 @@ The collected measurements can be analyzed and visualized through:
 - Empirical Cumulative Distribution Functions (ECDFs).
 - Time series.
 
-## 6. Technologies and Tools
+## Technologies and Tools
 
 ### Hardware
 
@@ -129,7 +129,7 @@ The collected measurements can be analyzed and visualized through:
 - **Oberon:** Software cryptographic backend.
 - **CC310:** Hardware cryptographic backend.
 
-## 7. How to Build and Run
+## How to Build and Run
 
 The project targets the **nRF9161 DK** and relies on the Nordic nRF Connect SDK and Zephyr development environment.
 
@@ -155,6 +155,6 @@ Before building the project, ensure that the following components are installed 
 
 The exact build configuration may depend on the selected branch and its project settings.
 
-## 8. References
+## References
 
 For further details on the cryptographic algorithms, benchmarking methodology, experimental setup, and evaluation results, refer to the bibliography and references included in the Master's Thesis.
