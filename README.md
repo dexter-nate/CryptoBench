@@ -2,9 +2,7 @@
 
 ## Project Overview
 
-**CryptoBench** is an embedded benchmarking framework developed as part of my Master's Thesis:
-
-*Benchmarking Classical and Post-Quantum Cryptographic Algorithms on a Resource-Constrained IoT Device: Time and Energy Evaluation.*
+**CryptoBench** is an embedded benchmarking framework developed as part of my Master's Thesis, focused on **Benchmarking Classical and Post-Quantum Cryptographic Algorithms on a Resource-Constrained IoT Device: Time and Energy Evaluation.**
 
 The project investigates the practical implications of transitioning from Classical Cryptography (CC) to Post-Quantum Cryptography (PQC) on resource-constrained IoT devices.
 
